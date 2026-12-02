@@ -1,0 +1,12 @@
+# 기존 Grafana(grafana ns)에 대시보드를 올린다. JSON 은 생성 파일 (scripts/dash_*.py)
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: grafana
+generatorOptions:
+  disableNameSuffixHash: true
+configMapGenerator:
+  - name: grafana-dashboard-kbl-maas-usage
+    files:
+      - kbl-maas-usage.json
+resources:
+  - grafanadashboard.yaml

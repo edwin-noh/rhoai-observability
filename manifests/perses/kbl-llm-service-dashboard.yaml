@@ -1,0 +1,771 @@
+# 생성 파일: scripts/gen_llm_service_dashboard.py 로 다시 만든다 (직접 고치지 않는다)
+apiVersion: "perses.dev/v1alpha2"
+kind: "PersesDashboard"
+metadata:
+  name: "kbl-llm-service"
+  namespace: "kbl-observability"
+spec:
+  config:
+    display:
+      name: "KBL LLM 서비스 현황"
+      description: "모델 서빙(raw + llm-d) 토큰 사용량, TTFT SLO, 오류율. 데이터: RHOAI 관측성 스택 Prometheus"
+    duration: "6h"
+    refreshInterval: "1m"
+    variables:
+      - kind: "ListVariable"
+        spec:
+          name: "namespace"
+          display:
+            name: "프로젝트"
+          allowAllValue: true
+          allowMultiple: true
+          customAllValue: ".*"
+          defaultValue: "$__all"
+          plugin:
+            kind: "PrometheusLabelValuesVariable"
+            spec:
+              datasource:
+                kind: "PrometheusDatasource"
+                name: "rhoai-data-science-prometheus"
+              labelName: "exported_namespace"
+              matchers:
+                - "vllm:num_requests_running"
+      - kind: "ListVariable"
+        spec:
+          name: "model"
+          display:
+            name: "모델"
+          allowAllValue: true
+          allowMultiple: true
+          customAllValue: ".*"
+          defaultValue: "$__all"
+          plugin:
+            kind: "PrometheusLabelValuesVariable"
+            spec:
+              datasource:
+                kind: "PrometheusDatasource"
+                name: "rhoai-data-science-prometheus"
+              labelName: "model_name"
+              matchers:
+                - "vllm:num_requests_running{exported_namespace=~\"$namespace\"}"
+    panels:
+      sumRequests:
+        kind: "Panel"
+        spec:
+          display:
+            name: "요청 수"
+            description: "선택한 기간에 끝난 요청 수 (vLLM request_success_total, 모든 종료 사유)"
+          plugin:
+            kind: "StatChart"
+            spec:
+              calculation: "last-number"
+              format:
+                unit: "decimal"
+                decimalPlaces: 0
+          queries:
+            - kind: "TimeSeriesQuery"
+              spec:
+                plugin:
+                  kind: "PrometheusTimeSeriesQuery"
+                  spec:
+                    datasource:
+                      kind: "PrometheusDatasource"
+                      name: "rhoai-data-science-prometheus"
+                    query: "sum(increase(vllm:request_success_total{exported_namespace=~\"$namespace\",model_name=~\"$model\",exported_job!=\"kbl-maas/kserve-llm-isvc-vllm-engine\"}[$__range]))"
+      sumErrorRate:
+        kind: "Panel"
+        spec:
+          display:
+            name: "오류율"
+            description: "finished_reason=error 비율. abort(클라이언트 취소)는 제외"
+          plugin:
+            kind: "StatChart"
+            spec:
+              calculation: "last-number"
+              format:
+                unit: "percent-decimal"
+                decimalPlaces: 2
+              thresholds:
+                steps:
+                  - value: 0.05
+                    color: "#e5484d"
+          queries:
+            - kind: "TimeSeriesQuery"
+              spec:
+                plugin:
+                  kind: "PrometheusTimeSeriesQuery"
+                  spec:
+                    datasource:
+                      kind: "PrometheusDatasource"
+                      name: "rhoai-data-science-prometheus"
+                    query: "sum(increase(vllm:request_success_total{exported_namespace=~\"$namespace\",model_name=~\"$model\",exported_job!=\"kbl-maas/kserve-llm-isvc-vllm-engine\",finished_reason=\"error\"}[$__range])) / sum(increase(vllm:request_success_total{exported_namespace=~\"$namespace\",model_name=~\"$model\",exported_job!=\"kbl-maas/kserve-llm-isvc-vllm-engine\"}[$__range]))"
+      sumTtftP90:
+        kind: "Panel"
+        spec:
+          display:
+            name: "TTFT P90"
+            description: "첫 토큰까지 걸린 시간의 90번째 백분위 (알림 기준 2s)"
+          plugin:
+            kind: "StatChart"
+            spec:
+              calculation: "last-number"
+              format:
+                unit: "seconds"
+                decimalPlaces: 2
+              thresholds:
+                steps:
+                  - value: 2
+                    color: "#e5484d"
+          queries:
+            - kind: "TimeSeriesQuery"
+              spec:
+                plugin:
+                  kind: "PrometheusTimeSeriesQuery"
+                  spec:
+                    datasource:
+                      kind: "PrometheusDatasource"
+                      name: "rhoai-data-science-prometheus"
+                    query: "histogram_quantile(0.90, sum by (le) (increase(vllm:time_to_first_token_seconds_bucket{exported_namespace=~\"$namespace\",model_name=~\"$model\",exported_job!=\"kbl-maas/kserve-llm-isvc-vllm-engine\"}[$__range])))"
+      sumTtftSlo:
+        kind: "Panel"
+        spec:
+          display:
+            name: "TTFT ≤ 2.5s 비율"
+            description: "첫 토큰을 2.5초 안에 받은 요청 비율 (SLO 달성률)"
+          plugin:
+            kind: "StatChart"
+            spec:
+              calculation: "last-number"
+              format:
+                unit: "percent-decimal"
+                decimalPlaces: 1
+          queries:
+            - kind: "TimeSeriesQuery"
+              spec:
+                plugin:
+                  kind: "PrometheusTimeSeriesQuery"
+                  spec:
+                    datasource:
+                      kind: "PrometheusDatasource"
+                      name: "rhoai-data-science-prometheus"
+                    query: "sum(increase(vllm:time_to_first_token_seconds_bucket{exported_namespace=~\"$namespace\",model_name=~\"$model\",exported_job!=\"kbl-maas/kserve-llm-isvc-vllm-engine\",le=\"2.5\"}[$__range])) / sum(increase(vllm:time_to_first_token_seconds_count{exported_namespace=~\"$namespace\",model_name=~\"$model\",exported_job!=\"kbl-maas/kserve-llm-isvc-vllm-engine\"}[$__range]))"
+      sumPromptTokens:
+        kind: "Panel"
+        spec:
+          display:
+            name: "입력 토큰"
+            description: "선택한 기간의 입력(prompt) 토큰 합계"
+          plugin:
+            kind: "StatChart"
+            spec:
+              calculation: "last-number"
+              format:
+                unit: "decimal"
+                decimalPlaces: 0
+          queries:
+            - kind: "TimeSeriesQuery"
+              spec:
+                plugin:
+                  kind: "PrometheusTimeSeriesQuery"
+                  spec:
+                    datasource:
+                      kind: "PrometheusDatasource"
+                      name: "rhoai-data-science-prometheus"
+                    query: "sum(increase(vllm:prompt_tokens_total{exported_namespace=~\"$namespace\",model_name=~\"$model\",exported_job!=\"kbl-maas/kserve-llm-isvc-vllm-engine\"}[$__range]))"
+      sumGenTokens:
+        kind: "Panel"
+        spec:
+          display:
+            name: "출력 토큰"
+            description: "선택한 기간의 출력(generation) 토큰 합계"
+          plugin:
+            kind: "StatChart"
+            spec:
+              calculation: "last-number"
+              format:
+                unit: "decimal"
+                decimalPlaces: 0
+          queries:
+            - kind: "TimeSeriesQuery"
+              spec:
+                plugin:
+                  kind: "PrometheusTimeSeriesQuery"
+                  spec:
+                    datasource:
+                      kind: "PrometheusDatasource"
+                      name: "rhoai-data-science-prometheus"
+                    query: "sum(increase(vllm:generation_tokens_total{exported_namespace=~\"$namespace\",model_name=~\"$model\",exported_job!=\"kbl-maas/kserve-llm-isvc-vllm-engine\"}[$__range]))"
+      tokenThroughput:
+        kind: "Panel"
+        spec:
+          display:
+            name: "토큰 처리량 (tokens/s)"
+            description: "모델별 입력·출력 토큰 처리 속도"
+          plugin:
+            kind: "TimeSeriesChart"
+            spec:
+              legend:
+                mode: "list"
+                position: "bottom"
+                values: []
+              visual:
+                areaOpacity: 0
+                connectNulls: false
+                display: "line"
+                lineWidth: 1.5
+              yAxis:
+                format:
+                  unit: "decimal"
+                min: 0
+          queries:
+            - kind: "TimeSeriesQuery"
+              spec:
+                plugin:
+                  kind: "PrometheusTimeSeriesQuery"
+                  spec:
+                    datasource:
+                      kind: "PrometheusDatasource"
+                      name: "rhoai-data-science-prometheus"
+                    query: "sum by (model_name, exported_namespace) (rate(vllm:prompt_tokens_total{exported_namespace=~\"$namespace\",model_name=~\"$model\",exported_job!=\"kbl-maas/kserve-llm-isvc-vllm-engine\"}[$__rate_interval]))"
+                    seriesNameFormat: "입력 {{model_name}} ({{exported_namespace}})"
+            - kind: "TimeSeriesQuery"
+              spec:
+                plugin:
+                  kind: "PrometheusTimeSeriesQuery"
+                  spec:
+                    datasource:
+                      kind: "PrometheusDatasource"
+                      name: "rhoai-data-science-prometheus"
+                    query: "sum by (model_name, exported_namespace) (rate(vllm:generation_tokens_total{exported_namespace=~\"$namespace\",model_name=~\"$model\",exported_job!=\"kbl-maas/kserve-llm-isvc-vllm-engine\"}[$__rate_interval]))"
+                    seriesNameFormat: "출력 {{model_name}} ({{exported_namespace}})"
+      requestRate:
+        kind: "Panel"
+        spec:
+          display:
+            name: "요청률 (req/s)"
+            description: "모델별 끝난 요청 수/초"
+          plugin:
+            kind: "TimeSeriesChart"
+            spec:
+              legend:
+                mode: "list"
+                position: "bottom"
+                values: []
+              visual:
+                areaOpacity: 0
+                connectNulls: false
+                display: "line"
+                lineWidth: 1.5
+              yAxis:
+                format:
+                  unit: "decimal"
+                min: 0
+          queries:
+            - kind: "TimeSeriesQuery"
+              spec:
+                plugin:
+                  kind: "PrometheusTimeSeriesQuery"
+                  spec:
+                    datasource:
+                      kind: "PrometheusDatasource"
+                      name: "rhoai-data-science-prometheus"
+                    query: "sum by (model_name, exported_namespace) (rate(vllm:request_success_total{exported_namespace=~\"$namespace\",model_name=~\"$model\",exported_job!=\"kbl-maas/kserve-llm-isvc-vllm-engine\"}[$__rate_interval]))"
+                    seriesNameFormat: "{{model_name}} ({{exported_namespace}})"
+      tokensPerHour:
+        kind: "Panel"
+        spec:
+          display:
+            name: "시간당 토큰 사용량"
+            description: "모델별 1시간 동안 쓴 토큰 (입력+출력)"
+          plugin:
+            kind: "TimeSeriesChart"
+            spec:
+              legend:
+                mode: "list"
+                position: "bottom"
+                values: []
+              visual:
+                areaOpacity: 0.3
+                connectNulls: false
+                display: "line"
+                lineWidth: 1.5
+                stack: "all"
+              yAxis:
+                format:
+                  unit: "decimal"
+                min: 0
+          queries:
+            - kind: "TimeSeriesQuery"
+              spec:
+                plugin:
+                  kind: "PrometheusTimeSeriesQuery"
+                  spec:
+                    datasource:
+                      kind: "PrometheusDatasource"
+                      name: "rhoai-data-science-prometheus"
+                    query: "sum by (model_name, exported_namespace) (increase(vllm:prompt_tokens_total{exported_namespace=~\"$namespace\",model_name=~\"$model\",exported_job!=\"kbl-maas/kserve-llm-isvc-vllm-engine\"}[1h]) + increase(vllm:generation_tokens_total{exported_namespace=~\"$namespace\",model_name=~\"$model\",exported_job!=\"kbl-maas/kserve-llm-isvc-vllm-engine\"}[1h]))"
+                    seriesNameFormat: "{{model_name}} ({{exported_namespace}})"
+      ttftP90:
+        kind: "Panel"
+        spec:
+          display:
+            name: "TTFT P90"
+            description: "첫 토큰 응답시간 90번째 백분위. 빨간 선 = 알림 기준 2s"
+          plugin:
+            kind: "TimeSeriesChart"
+            spec:
+              legend:
+                mode: "list"
+                position: "bottom"
+                values: []
+              visual:
+                areaOpacity: 0
+                connectNulls: false
+                display: "line"
+                lineWidth: 1.5
+              yAxis:
+                format:
+                  unit: "seconds"
+                min: 0
+              thresholds:
+                steps:
+                  - value: 2
+                    color: "#e5484d"
+                    name: "기준"
+          queries:
+            - kind: "TimeSeriesQuery"
+              spec:
+                plugin:
+                  kind: "PrometheusTimeSeriesQuery"
+                  spec:
+                    datasource:
+                      kind: "PrometheusDatasource"
+                      name: "rhoai-data-science-prometheus"
+                    query: "histogram_quantile(0.9, sum by (le, model_name, exported_namespace) (rate(vllm:time_to_first_token_seconds_bucket{exported_namespace=~\"$namespace\",model_name=~\"$model\",exported_job!=\"kbl-maas/kserve-llm-isvc-vllm-engine\"}[$__rate_interval])))"
+                    seriesNameFormat: "{{model_name}} ({{exported_namespace}})"
+      e2eP90:
+        kind: "Panel"
+        spec:
+          display:
+            name: "E2E 응답시간 P90"
+            description: "요청 접수부터 마지막 토큰까지"
+          plugin:
+            kind: "TimeSeriesChart"
+            spec:
+              legend:
+                mode: "list"
+                position: "bottom"
+                values: []
+              visual:
+                areaOpacity: 0
+                connectNulls: false
+                display: "line"
+                lineWidth: 1.5
+              yAxis:
+                format:
+                  unit: "seconds"
+                min: 0
+          queries:
+            - kind: "TimeSeriesQuery"
+              spec:
+                plugin:
+                  kind: "PrometheusTimeSeriesQuery"
+                  spec:
+                    datasource:
+                      kind: "PrometheusDatasource"
+                      name: "rhoai-data-science-prometheus"
+                    query: "histogram_quantile(0.9, sum by (le, model_name, exported_namespace) (rate(vllm:e2e_request_latency_seconds_bucket{exported_namespace=~\"$namespace\",model_name=~\"$model\",exported_job!=\"kbl-maas/kserve-llm-isvc-vllm-engine\"}[$__rate_interval])))"
+                    seriesNameFormat: "{{model_name}} ({{exported_namespace}})"
+      itlP90:
+        kind: "Panel"
+        spec:
+          display:
+            name: "토큰 간 지연 P90 (ITL)"
+            description: "출력 토큰 사이 간격. 체감 생성 속도"
+          plugin:
+            kind: "TimeSeriesChart"
+            spec:
+              legend:
+                mode: "list"
+                position: "bottom"
+                values: []
+              visual:
+                areaOpacity: 0
+                connectNulls: false
+                display: "line"
+                lineWidth: 1.5
+              yAxis:
+                format:
+                  unit: "seconds"
+                min: 0
+          queries:
+            - kind: "TimeSeriesQuery"
+              spec:
+                plugin:
+                  kind: "PrometheusTimeSeriesQuery"
+                  spec:
+                    datasource:
+                      kind: "PrometheusDatasource"
+                      name: "rhoai-data-science-prometheus"
+                    query: "histogram_quantile(0.9, sum by (le, model_name, exported_namespace) (rate(vllm:inter_token_latency_seconds_bucket{exported_namespace=~\"$namespace\",model_name=~\"$model\",exported_job!=\"kbl-maas/kserve-llm-isvc-vllm-engine\"}[$__rate_interval])))"
+                    seriesNameFormat: "{{model_name}} ({{exported_namespace}})"
+      finishReason:
+        kind: "Panel"
+        spec:
+          display:
+            name: "종료 사유별 요청 (req/s)"
+            description: "stop/length=정상, abort=클라이언트 취소, error=오류"
+          plugin:
+            kind: "TimeSeriesChart"
+            spec:
+              legend:
+                mode: "list"
+                position: "bottom"
+                values: []
+              visual:
+                areaOpacity: 0.3
+                connectNulls: false
+                display: "line"
+                lineWidth: 1.5
+                stack: "all"
+              yAxis:
+                format:
+                  unit: "decimal"
+                min: 0
+          queries:
+            - kind: "TimeSeriesQuery"
+              spec:
+                plugin:
+                  kind: "PrometheusTimeSeriesQuery"
+                  spec:
+                    datasource:
+                      kind: "PrometheusDatasource"
+                      name: "rhoai-data-science-prometheus"
+                    query: "sum by (finished_reason) (rate(vllm:request_success_total{exported_namespace=~\"$namespace\",model_name=~\"$model\",exported_job!=\"kbl-maas/kserve-llm-isvc-vllm-engine\"}[$__rate_interval]))"
+                    seriesNameFormat: "{{finished_reason}}"
+      queue:
+        kind: "Panel"
+        spec:
+          display:
+            name: "실행·대기 요청"
+            description: "대기(waiting)가 계속 쌓이면 동시 처리 한도나 replica 가 부족하다"
+          plugin:
+            kind: "TimeSeriesChart"
+            spec:
+              legend:
+                mode: "list"
+                position: "bottom"
+                values: []
+              visual:
+                areaOpacity: 0
+                connectNulls: false
+                display: "line"
+                lineWidth: 1.5
+              yAxis:
+                format:
+                  unit: "decimal"
+                min: 0
+          queries:
+            - kind: "TimeSeriesQuery"
+              spec:
+                plugin:
+                  kind: "PrometheusTimeSeriesQuery"
+                  spec:
+                    datasource:
+                      kind: "PrometheusDatasource"
+                      name: "rhoai-data-science-prometheus"
+                    query: "sum by (model_name, exported_namespace) (vllm:num_requests_running{exported_namespace=~\"$namespace\",model_name=~\"$model\",exported_job!=\"kbl-maas/kserve-llm-isvc-vllm-engine\"})"
+                    seriesNameFormat: "실행 {{model_name}} ({{exported_namespace}})"
+            - kind: "TimeSeriesQuery"
+              spec:
+                plugin:
+                  kind: "PrometheusTimeSeriesQuery"
+                  spec:
+                    datasource:
+                      kind: "PrometheusDatasource"
+                      name: "rhoai-data-science-prometheus"
+                    query: "sum by (model_name, exported_namespace) (vllm:num_requests_waiting{exported_namespace=~\"$namespace\",model_name=~\"$model\",exported_job!=\"kbl-maas/kserve-llm-isvc-vllm-engine\"})"
+                    seriesNameFormat: "대기 {{model_name}} ({{exported_namespace}})"
+      kvCache:
+        kind: "Panel"
+        spec:
+          display:
+            name: "KV cache 사용률"
+            description: "90% 이상이 지속되면 선점과 지연이 늘어난다"
+          plugin:
+            kind: "TimeSeriesChart"
+            spec:
+              legend:
+                mode: "list"
+                position: "bottom"
+                values: []
+              visual:
+                areaOpacity: 0
+                connectNulls: false
+                display: "line"
+                lineWidth: 1.5
+              yAxis:
+                format:
+                  unit: "percent-decimal"
+                min: 0
+                max: 1
+              thresholds:
+                steps:
+                  - value: 0.9
+                    color: "#e5484d"
+                    name: "기준"
+          queries:
+            - kind: "TimeSeriesQuery"
+              spec:
+                plugin:
+                  kind: "PrometheusTimeSeriesQuery"
+                  spec:
+                    datasource:
+                      kind: "PrometheusDatasource"
+                      name: "rhoai-data-science-prometheus"
+                    query: "max by (model_name, exported_namespace) (vllm:kv_cache_usage_perc{exported_namespace=~\"$namespace\",model_name=~\"$model\",exported_job!=\"kbl-maas/kserve-llm-isvc-vllm-engine\"})"
+                    seriesNameFormat: "{{model_name}} ({{exported_namespace}})"
+      gpuUtil:
+        kind: "Panel"
+        spec:
+          display:
+            name: "GPU 사용률"
+            description: "DCGM exporter (물리 GPU 단위. time-slicing 이면 여러 모델이 같은 GPU 를 쓴다)"
+          plugin:
+            kind: "TimeSeriesChart"
+            spec:
+              legend:
+                mode: "list"
+                position: "bottom"
+                values: []
+              visual:
+                areaOpacity: 0
+                connectNulls: false
+                display: "line"
+                lineWidth: 1.5
+              yAxis:
+                format:
+                  unit: "percent"
+                min: 0
+          queries:
+            - kind: "TimeSeriesQuery"
+              spec:
+                plugin:
+                  kind: "PrometheusTimeSeriesQuery"
+                  spec:
+                    datasource:
+                      kind: "PrometheusDatasource"
+                      name: "rhoai-data-science-prometheus"
+                    query: "max by (hostname, gpu, modelName) (accelerator_gpu_utilization)"
+                    seriesNameFormat: "{{hostname}} GPU{{gpu}} {{modelName}}"
+      maasTokensBySub:
+        kind: "Panel"
+        spec:
+          display:
+            name: "MaaS 구독별 토큰 (1시간)"
+            description: "Limitador authorized_hits_total. MaaS gateway 로 호출한 llm-d 모델만 집계된다 (showback 용)"
+          plugin:
+            kind: "TimeSeriesChart"
+            spec:
+              legend:
+                mode: "list"
+                position: "bottom"
+                values: []
+              visual:
+                areaOpacity: 0.3
+                connectNulls: false
+                display: "line"
+                lineWidth: 1.5
+                stack: "all"
+              yAxis:
+                format:
+                  unit: "decimal"
+                min: 0
+          queries:
+            - kind: "TimeSeriesQuery"
+              spec:
+                plugin:
+                  kind: "PrometheusTimeSeriesQuery"
+                  spec:
+                    datasource:
+                      kind: "PrometheusDatasource"
+                      name: "rhoai-data-science-prometheus"
+                    query: "sum by (subscription, model) (increase(authorized_hits_total{user!=\"\"}[1h]))"
+                    seriesNameFormat: "{{subscription}} / {{model}}"
+      maasLimited:
+        kind: "Panel"
+        spec:
+          display:
+            name: "MaaS 한도 초과 거절 (1시간)"
+            description: "Limitador limited_calls_total (HTTP 429)"
+          plugin:
+            kind: "TimeSeriesChart"
+            spec:
+              legend:
+                mode: "list"
+                position: "bottom"
+                values: []
+              visual:
+                areaOpacity: 0
+                connectNulls: false
+                display: "line"
+                lineWidth: 1.5
+              yAxis:
+                format:
+                  unit: "decimal"
+                min: 0
+          queries:
+            - kind: "TimeSeriesQuery"
+              spec:
+                plugin:
+                  kind: "PrometheusTimeSeriesQuery"
+                  spec:
+                    datasource:
+                      kind: "PrometheusDatasource"
+                      name: "rhoai-data-science-prometheus"
+                    query: "sum by (subscription) (increase(limited_calls_total{user!=\"\"}[1h]))"
+                    seriesNameFormat: "{{subscription}}"
+    layouts:
+      - kind: "Grid"
+        spec:
+          display:
+            title: "요약 (선택한 기간)"
+            collapse:
+              open: true
+          items:
+            - x: 0
+              y: 0
+              width: 4
+              height: 4
+              content:
+                "$ref": "#/spec/panels/sumRequests"
+            - x: 4
+              y: 0
+              width: 4
+              height: 4
+              content:
+                "$ref": "#/spec/panels/sumErrorRate"
+            - x: 8
+              y: 0
+              width: 4
+              height: 4
+              content:
+                "$ref": "#/spec/panels/sumTtftP90"
+            - x: 12
+              y: 0
+              width: 4
+              height: 4
+              content:
+                "$ref": "#/spec/panels/sumTtftSlo"
+            - x: 16
+              y: 0
+              width: 4
+              height: 4
+              content:
+                "$ref": "#/spec/panels/sumPromptTokens"
+            - x: 20
+              y: 0
+              width: 4
+              height: 4
+              content:
+                "$ref": "#/spec/panels/sumGenTokens"
+      - kind: "Grid"
+        spec:
+          display:
+            title: "사용량"
+            collapse:
+              open: true
+          items:
+            - x: 0
+              y: 0
+              width: 8
+              height: 8
+              content:
+                "$ref": "#/spec/panels/tokenThroughput"
+            - x: 8
+              y: 0
+              width: 8
+              height: 8
+              content:
+                "$ref": "#/spec/panels/requestRate"
+            - x: 16
+              y: 0
+              width: 8
+              height: 8
+              content:
+                "$ref": "#/spec/panels/tokensPerHour"
+      - kind: "Grid"
+        spec:
+          display:
+            title: "응답 품질"
+            collapse:
+              open: true
+          items:
+            - x: 0
+              y: 0
+              width: 8
+              height: 8
+              content:
+                "$ref": "#/spec/panels/ttftP90"
+            - x: 8
+              y: 0
+              width: 8
+              height: 8
+              content:
+                "$ref": "#/spec/panels/e2eP90"
+            - x: 16
+              y: 0
+              width: 8
+              height: 8
+              content:
+                "$ref": "#/spec/panels/itlP90"
+      - kind: "Grid"
+        spec:
+          display:
+            title: "오류·포화"
+            collapse:
+              open: true
+          items:
+            - x: 0
+              y: 0
+              width: 6
+              height: 8
+              content:
+                "$ref": "#/spec/panels/finishReason"
+            - x: 6
+              y: 0
+              width: 6
+              height: 8
+              content:
+                "$ref": "#/spec/panels/queue"
+            - x: 12
+              y: 0
+              width: 6
+              height: 8
+              content:
+                "$ref": "#/spec/panels/kvCache"
+            - x: 18
+              y: 0
+              width: 6
+              height: 8
+              content:
+                "$ref": "#/spec/panels/gpuUtil"
+      - kind: "Grid"
+        spec:
+          display:
+            title: "MaaS (구독별)"
+            collapse:
+              open: true
+          items:
+            - x: 0
+              y: 0
+              width: 12
+              height: 8
+              content:
+                "$ref": "#/spec/panels/maasTokensBySub"
+            - x: 12
+              y: 0
+              width: 12
+              height: 8
+              content:
+                "$ref": "#/spec/panels/maasLimited"

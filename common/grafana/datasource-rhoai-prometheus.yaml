@@ -1,0 +1,21 @@
+# RHOAI 관측성 스택 Thanos Querier (Limitador 사용량, 보존 90d). 02-maas-usage-monitoring 이 uid rhoai-prometheus 로 참조한다
+apiVersion: grafana.integreatly.org/v1beta1
+kind: GrafanaDatasource
+metadata:
+  name: rhoai-prometheus
+  namespace: grafana
+spec:
+  instanceSelector:
+    matchLabels:
+      instance: grafana
+  allowCrossNamespaceImport: false
+  datasource:
+    name: RHOAI Prometheus
+    uid: rhoai-prometheus
+    type: prometheus
+    access: proxy
+    url: http://thanos-querier-data-science-thanos-querier.redhat-ods-monitoring.svc.cluster.local:10902
+    isDefault: false
+    editable: false
+    jsonData:
+      timeInterval: 30s

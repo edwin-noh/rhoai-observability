@@ -1,0 +1,1540 @@
+{
+  "uid": "kbl-maas-usage",
+  "title": "KBL MaaS 사용량 (사용자·그룹·구독)",
+  "description": "MaaS 사용자별·그룹별·구독별 토큰/요청/한도 초과와 모델 단위 성능. 데이터: RHOAI 관측성 스택 Prometheus (Limitador, vLLM, MaaS gateway)",
+  "editable": true,
+  "schemaVersion": 39,
+  "tags": [
+    "kbl",
+    "rhoai"
+  ],
+  "time": {
+    "from": "now-24h",
+    "to": "now"
+  },
+  "refresh": "1m",
+  "templating": {
+    "list": [
+      {
+        "name": "subscription",
+        "label": "구독",
+        "type": "query",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "rhoai-prometheus"
+        },
+        "query": {
+          "query": "label_values(authorized_hits_total{user!=\"\"}, subscription)",
+          "refId": "V"
+        },
+        "definition": "label_values(authorized_hits_total{user!=\"\"}, subscription)",
+        "includeAll": true,
+        "multi": true,
+        "allValue": ".*",
+        "refresh": 2,
+        "sort": 1,
+        "current": {
+          "selected": true,
+          "text": "All",
+          "value": "$__all"
+        }
+      },
+      {
+        "name": "user",
+        "label": "사용자",
+        "type": "query",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "rhoai-prometheus"
+        },
+        "query": {
+          "query": "label_values(authorized_hits_total{subscription=~\"$subscription\"}, user)",
+          "refId": "V"
+        },
+        "definition": "label_values(authorized_hits_total{subscription=~\"$subscription\"}, user)",
+        "includeAll": true,
+        "multi": true,
+        "allValue": ".*",
+        "refresh": 2,
+        "sort": 1,
+        "current": {
+          "selected": true,
+          "text": "All",
+          "value": "$__all"
+        }
+      },
+      {
+        "name": "model",
+        "label": "모델",
+        "type": "query",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "rhoai-prometheus"
+        },
+        "query": {
+          "query": "label_values(authorized_hits_total{subscription=~\"$subscription\"}, model)",
+          "refId": "V"
+        },
+        "definition": "label_values(authorized_hits_total{subscription=~\"$subscription\"}, model)",
+        "includeAll": true,
+        "multi": true,
+        "allValue": ".*",
+        "refresh": 2,
+        "sort": 1,
+        "current": {
+          "selected": true,
+          "text": "All",
+          "value": "$__all"
+        }
+      }
+    ]
+  },
+  "panels": [
+    {
+      "type": "row",
+      "title": "요약 (선택 기간)",
+      "collapsed": false,
+      "id": 1,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 0
+      },
+      "panels": []
+    },
+    {
+      "id": 2,
+      "title": "사용 토큰",
+      "description": "승인된 요청이 쓴 토큰(입력+출력) 합계. Limitador authorized_hits_total",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "rhoai-prometheus"
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 0,
+        "y": 1
+      },
+      "type": "stat",
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "rhoai-prometheus"
+          },
+          "expr": "sum(((increase(authorized_hits_total{user!=\"\",user=~\"$user\",subscription=~\"$subscription\",model=~\"$model\"}[$__range]) and authorized_hits_total{user!=\"\",user=~\"$user\",subscription=~\"$subscription\",model=~\"$model\"} offset $__range) or authorized_hits_total{user!=\"\",user=~\"$user\",subscription=~\"$subscription\",model=~\"$model\"})) or vector(0)",
+          "legendFormat": "__auto",
+          "range": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "decimals": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value"
+      }
+    },
+    {
+      "id": 3,
+      "title": "승인된 요청",
+      "description": "authorized_calls_total",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "rhoai-prometheus"
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 4,
+        "y": 1
+      },
+      "type": "stat",
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "rhoai-prometheus"
+          },
+          "expr": "sum(((increase(authorized_calls_total{user!=\"\",user=~\"$user\",subscription=~\"$subscription\"}[$__range]) and authorized_calls_total{user!=\"\",user=~\"$user\",subscription=~\"$subscription\"} offset $__range) or authorized_calls_total{user!=\"\",user=~\"$user\",subscription=~\"$subscription\"})) or vector(0)",
+          "legendFormat": "__auto",
+          "range": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "decimals": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value"
+      }
+    },
+    {
+      "id": 4,
+      "title": "한도 초과 거절 (429)",
+      "description": "limited_calls_total",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "rhoai-prometheus"
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 8,
+        "y": 1
+      },
+      "type": "stat",
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "rhoai-prometheus"
+          },
+          "expr": "sum(((increase(limited_calls_total{user!=\"\",user=~\"$user\",subscription=~\"$subscription\"}[$__range]) and limited_calls_total{user!=\"\",user=~\"$user\",subscription=~\"$subscription\"} offset $__range) or limited_calls_total{user!=\"\",user=~\"$user\",subscription=~\"$subscription\"})) or vector(0)",
+          "legendFormat": "__auto",
+          "range": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "red",
+                "value": 1
+              }
+            ]
+          },
+          "decimals": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value"
+      }
+    },
+    {
+      "id": 5,
+      "title": "거절률",
+      "description": "429 / (승인 + 429)",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "rhoai-prometheus"
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 12,
+        "y": 1
+      },
+      "type": "stat",
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "rhoai-prometheus"
+          },
+          "expr": "sum(((increase(limited_calls_total{user!=\"\",user=~\"$user\",subscription=~\"$subscription\"}[$__range]) and limited_calls_total{user!=\"\",user=~\"$user\",subscription=~\"$subscription\"} offset $__range) or limited_calls_total{user!=\"\",user=~\"$user\",subscription=~\"$subscription\"})) / (sum(((increase(authorized_calls_total{user!=\"\",user=~\"$user\",subscription=~\"$subscription\"}[$__range]) and authorized_calls_total{user!=\"\",user=~\"$user\",subscription=~\"$subscription\"} offset $__range) or authorized_calls_total{user!=\"\",user=~\"$user\",subscription=~\"$subscription\"})) + sum(((increase(limited_calls_total{user!=\"\",user=~\"$user\",subscription=~\"$subscription\"}[$__range]) and limited_calls_total{user!=\"\",user=~\"$user\",subscription=~\"$subscription\"} offset $__range) or limited_calls_total{user!=\"\",user=~\"$user\",subscription=~\"$subscription\"})))",
+          "legendFormat": "__auto",
+          "range": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "min": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "red",
+                "value": 0.05
+              }
+            ]
+          },
+          "decimals": 1
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value"
+      }
+    },
+    {
+      "id": 6,
+      "title": "활성 사용자",
+      "description": "기간 중 토큰을 쓴 사용자 수",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "rhoai-prometheus"
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 16,
+        "y": 1
+      },
+      "type": "stat",
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "rhoai-prometheus"
+          },
+          "expr": "count(sum by (user) (((increase(authorized_hits_total{user!=\"\",user=~\"$user\",subscription=~\"$subscription\",model=~\"$model\"}[$__range]) and authorized_hits_total{user!=\"\",user=~\"$user\",subscription=~\"$subscription\",model=~\"$model\"} offset $__range) or authorized_hits_total{user!=\"\",user=~\"$user\",subscription=~\"$subscription\",model=~\"$model\"})) > 0) or vector(0)",
+          "legendFormat": "__auto",
+          "range": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "decimals": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value"
+      }
+    },
+    {
+      "id": 7,
+      "title": "활성 구독",
+      "description": "기간 중 토큰을 쓴 구독 수",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "rhoai-prometheus"
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 20,
+        "y": 1
+      },
+      "type": "stat",
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "rhoai-prometheus"
+          },
+          "expr": "count(sum by (subscription) (((increase(authorized_hits_total{user!=\"\",user=~\"$user\",subscription=~\"$subscription\",model=~\"$model\"}[$__range]) and authorized_hits_total{user!=\"\",user=~\"$user\",subscription=~\"$subscription\",model=~\"$model\"} offset $__range) or authorized_hits_total{user!=\"\",user=~\"$user\",subscription=~\"$subscription\",model=~\"$model\"})) > 0) or vector(0)",
+          "legendFormat": "__auto",
+          "range": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "decimals": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value"
+      }
+    },
+    {
+      "type": "row",
+      "title": "사용자별",
+      "collapsed": false,
+      "id": 8,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 5
+      },
+      "panels": []
+    },
+    {
+      "id": 9,
+      "title": "사용자별 사용량 (선택 기간)",
+      "description": "사용자 × 구독. 요청당 토큰 = 토큰 / 승인된 요청",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "rhoai-prometheus"
+      },
+      "gridPos": {
+        "h": 9,
+        "w": 24,
+        "x": 0,
+        "y": 6
+      },
+      "type": "table",
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "rhoai-prometheus"
+          },
+          "expr": "sum by (user, subscription) (((increase(authorized_hits_total{user!=\"\",user=~\"$user\",subscription=~\"$subscription\",model=~\"$model\"}[$__range]) and authorized_hits_total{user!=\"\",user=~\"$user\",subscription=~\"$subscription\",model=~\"$model\"} offset $__range) or authorized_hits_total{user!=\"\",user=~\"$user\",subscription=~\"$subscription\",model=~\"$model\"}))",
+          "instant": true,
+          "range": false,
+          "format": "table"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "rhoai-prometheus"
+          },
+          "expr": "sum by (user, subscription) (((increase(authorized_calls_total{user!=\"\",user=~\"$user\",subscription=~\"$subscription\"}[$__range]) and authorized_calls_total{user!=\"\",user=~\"$user\",subscription=~\"$subscription\"} offset $__range) or authorized_calls_total{user!=\"\",user=~\"$user\",subscription=~\"$subscription\"}))",
+          "instant": true,
+          "range": false,
+          "format": "table"
+        },
+        {
+          "refId": "C",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "rhoai-prometheus"
+          },
+          "expr": "sum by (user, subscription) (((increase(limited_calls_total{user!=\"\",user=~\"$user\",subscription=~\"$subscription\"}[$__range]) and limited_calls_total{user!=\"\",user=~\"$user\",subscription=~\"$subscription\"} offset $__range) or limited_calls_total{user!=\"\",user=~\"$user\",subscription=~\"$subscription\"}))",
+          "instant": true,
+          "range": false,
+          "format": "table"
+        },
+        {
+          "refId": "D",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "rhoai-prometheus"
+          },
+          "expr": "sum by (user, subscription) (((increase(authorized_hits_total{user!=\"\",user=~\"$user\",subscription=~\"$subscription\",model=~\"$model\"}[$__range]) and authorized_hits_total{user!=\"\",user=~\"$user\",subscription=~\"$subscription\",model=~\"$model\"} offset $__range) or authorized_hits_total{user!=\"\",user=~\"$user\",subscription=~\"$subscription\",model=~\"$model\"})) / sum by (user, subscription) (((increase(authorized_calls_total{user!=\"\",user=~\"$user\",subscription=~\"$subscription\"}[$__range]) and authorized_calls_total{user!=\"\",user=~\"$user\",subscription=~\"$subscription\"} offset $__range) or authorized_calls_total{user!=\"\",user=~\"$user\",subscription=~\"$subscription\"}))",
+          "instant": true,
+          "range": false,
+          "format": "table"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "토큰"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "short"
+              },
+              {
+                "id": "decimals",
+                "value": 2
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "승인 요청"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "short"
+              },
+              {
+                "id": "decimals",
+                "value": 2
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "429 거절"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "short"
+              },
+              {
+                "id": "decimals",
+                "value": 2
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "요청당 토큰"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "short"
+              },
+              {
+                "id": "decimals",
+                "value": 2
+              }
+            ]
+          }
+        ]
+      },
+      "transformations": [
+        {
+          "id": "merge",
+          "options": {}
+        },
+        {
+          "id": "filterFieldsByName",
+          "options": {
+            "include": {
+              "names": [
+                "Value #A",
+                "Value #B",
+                "Value #C",
+                "Value #D",
+                "subscription",
+                "user"
+              ]
+            }
+          }
+        },
+        {
+          "id": "organize",
+          "options": {
+            "renameByName": {
+              "Value #A": "토큰",
+              "Value #B": "승인 요청",
+              "Value #C": "429 거절",
+              "Value #D": "요청당 토큰"
+            },
+            "indexByName": {
+              "user": 0,
+              "subscription": 1,
+              "Value #A": 2,
+              "Value #B": 3,
+              "Value #C": 4,
+              "Value #D": 5
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": 10,
+      "title": "사용자별 토큰 (1시간 단위)",
+      "description": "각 시점의 직전 1시간 사용량",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "rhoai-prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 15
+      },
+      "type": "timeseries",
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "rhoai-prometheus"
+          },
+          "expr": "sum by (user) (((increase(authorized_hits_total{user!=\"\",user=~\"$user\",subscription=~\"$subscription\",model=~\"$model\"}[1h]) and authorized_hits_total{user!=\"\",user=~\"$user\",subscription=~\"$subscription\",model=~\"$model\"} offset 1h) or authorized_hits_total{user!=\"\",user=~\"$user\",subscription=~\"$subscription\",model=~\"$model\"}))",
+          "legendFormat": "{{user}}",
+          "range": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 30,
+            "stacking": {
+              "mode": "normal"
+            },
+            "showPoints": "never",
+            "thresholdsStyle": {
+              "mode": "off"
+            }
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      }
+    },
+    {
+      "id": 11,
+      "title": "사용자별 429 거절 (1시간 단위)",
+      "description": "한도에 걸린 사용자",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "rhoai-prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 15
+      },
+      "type": "timeseries",
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "rhoai-prometheus"
+          },
+          "expr": "sum by (user) (((increase(limited_calls_total{user!=\"\",user=~\"$user\",subscription=~\"$subscription\"}[1h]) and limited_calls_total{user!=\"\",user=~\"$user\",subscription=~\"$subscription\"} offset 1h) or limited_calls_total{user!=\"\",user=~\"$user\",subscription=~\"$subscription\"}))",
+          "legendFormat": "{{user}}",
+          "range": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 30,
+            "stacking": {
+              "mode": "normal"
+            },
+            "showPoints": "never",
+            "thresholdsStyle": {
+              "mode": "off"
+            }
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      }
+    },
+    {
+      "type": "row",
+      "title": "그룹별 (Tenant captureGroup: true 필요)",
+      "collapsed": false,
+      "id": 12,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 23
+      },
+      "panels": []
+    },
+    {
+      "id": 13,
+      "title": "그룹별 사용량 (선택 기간)",
+      "description": "group 라벨은 MaaS Tenant spec.telemetry.metrics.captureGroup: true 일 때만 붙는다",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "rhoai-prometheus"
+      },
+      "gridPos": {
+        "h": 9,
+        "w": 12,
+        "x": 0,
+        "y": 24
+      },
+      "type": "table",
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "rhoai-prometheus"
+          },
+          "expr": "sum by (group, subscription) (((increase(authorized_hits_total{user!=\"\",user=~\"$user\",subscription=~\"$subscription\",model=~\"$model\",group!=\"\"}[$__range]) and authorized_hits_total{user!=\"\",user=~\"$user\",subscription=~\"$subscription\",model=~\"$model\",group!=\"\"} offset $__range) or authorized_hits_total{user!=\"\",user=~\"$user\",subscription=~\"$subscription\",model=~\"$model\",group!=\"\"}))",
+          "instant": true,
+          "range": false,
+          "format": "table"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "rhoai-prometheus"
+          },
+          "expr": "sum by (group, subscription) (((increase(authorized_calls_total{user!=\"\",user=~\"$user\",subscription=~\"$subscription\",group!=\"\"}[$__range]) and authorized_calls_total{user!=\"\",user=~\"$user\",subscription=~\"$subscription\",group!=\"\"} offset $__range) or authorized_calls_total{user!=\"\",user=~\"$user\",subscription=~\"$subscription\",group!=\"\"}))",
+          "instant": true,
+          "range": false,
+          "format": "table"
+        },
+        {
+          "refId": "C",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "rhoai-prometheus"
+          },
+          "expr": "sum by (group, subscription) (((increase(limited_calls_total{user!=\"\",user=~\"$user\",subscription=~\"$subscription\",group!=\"\"}[$__range]) and limited_calls_total{user!=\"\",user=~\"$user\",subscription=~\"$subscription\",group!=\"\"} offset $__range) or limited_calls_total{user!=\"\",user=~\"$user\",subscription=~\"$subscription\",group!=\"\"}))",
+          "instant": true,
+          "range": false,
+          "format": "table"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "토큰"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "short"
+              },
+              {
+                "id": "decimals",
+                "value": 2
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "승인 요청"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "short"
+              },
+              {
+                "id": "decimals",
+                "value": 2
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "429 거절"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "short"
+              },
+              {
+                "id": "decimals",
+                "value": 2
+              }
+            ]
+          }
+        ]
+      },
+      "transformations": [
+        {
+          "id": "merge",
+          "options": {}
+        },
+        {
+          "id": "filterFieldsByName",
+          "options": {
+            "include": {
+              "names": [
+                "Value #A",
+                "Value #B",
+                "Value #C",
+                "group",
+                "subscription"
+              ]
+            }
+          }
+        },
+        {
+          "id": "organize",
+          "options": {
+            "renameByName": {
+              "Value #A": "토큰",
+              "Value #B": "승인 요청",
+              "Value #C": "429 거절"
+            },
+            "indexByName": {
+              "group": 0,
+              "subscription": 1,
+              "Value #A": 2,
+              "Value #B": 3,
+              "Value #C": 4
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": 14,
+      "title": "그룹별 토큰 (1시간 단위)",
+      "description": "captureGroup 이 꺼져 있으면 비어 있다",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "rhoai-prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 24
+      },
+      "type": "timeseries",
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "rhoai-prometheus"
+          },
+          "expr": "sum by (group) (((increase(authorized_hits_total{user!=\"\",user=~\"$user\",subscription=~\"$subscription\",model=~\"$model\",group!=\"\"}[1h]) and authorized_hits_total{user!=\"\",user=~\"$user\",subscription=~\"$subscription\",model=~\"$model\",group!=\"\"} offset 1h) or authorized_hits_total{user!=\"\",user=~\"$user\",subscription=~\"$subscription\",model=~\"$model\",group!=\"\"}))",
+          "legendFormat": "{{group}}",
+          "range": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 30,
+            "stacking": {
+              "mode": "normal"
+            },
+            "showPoints": "never",
+            "thresholdsStyle": {
+              "mode": "off"
+            }
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      }
+    },
+    {
+      "type": "row",
+      "title": "구독·모델별",
+      "collapsed": false,
+      "id": 15,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 33
+      },
+      "panels": []
+    },
+    {
+      "id": 16,
+      "title": "구독별 토큰 (1시간 단위)",
+      "description": "MaaSSubscription 단위 showback",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "rhoai-prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 34
+      },
+      "type": "timeseries",
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "rhoai-prometheus"
+          },
+          "expr": "sum by (subscription) (((increase(authorized_hits_total{user!=\"\",user=~\"$user\",subscription=~\"$subscription\",model=~\"$model\"}[1h]) and authorized_hits_total{user!=\"\",user=~\"$user\",subscription=~\"$subscription\",model=~\"$model\"} offset 1h) or authorized_hits_total{user!=\"\",user=~\"$user\",subscription=~\"$subscription\",model=~\"$model\"}))",
+          "legendFormat": "{{subscription}}",
+          "range": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 30,
+            "stacking": {
+              "mode": "normal"
+            },
+            "showPoints": "never",
+            "thresholdsStyle": {
+              "mode": "off"
+            }
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      }
+    },
+    {
+      "id": 17,
+      "title": "모델별 토큰 (1시간 단위)",
+      "description": "authorized_hits_total 의 model 라벨",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "rhoai-prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 34
+      },
+      "type": "timeseries",
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "rhoai-prometheus"
+          },
+          "expr": "sum by (model) (((increase(authorized_hits_total{user!=\"\",user=~\"$user\",subscription=~\"$subscription\",model=~\"$model\"}[1h]) and authorized_hits_total{user!=\"\",user=~\"$user\",subscription=~\"$subscription\",model=~\"$model\"} offset 1h) or authorized_hits_total{user!=\"\",user=~\"$user\",subscription=~\"$subscription\",model=~\"$model\"}))",
+          "legendFormat": "{{model}}",
+          "range": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 30,
+            "stacking": {
+              "mode": "normal"
+            },
+            "showPoints": "never",
+            "thresholdsStyle": {
+              "mode": "off"
+            }
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      }
+    },
+    {
+      "type": "row",
+      "title": "성능 (모델 단위 — 사용자별 지연은 제공되지 않음)",
+      "collapsed": false,
+      "id": 18,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 42
+      },
+      "panels": []
+    },
+    {
+      "id": 19,
+      "title": "게이트웨이 응답 코드 (req/s)",
+      "description": "MaaS gateway → 모델. 401 인증 실패, 403 권한 없음, 429 한도 초과",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "rhoai-prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 0,
+        "y": 43
+      },
+      "type": "timeseries",
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "rhoai-prometheus"
+          },
+          "expr": "sum by (model, response_code) (label_replace(rate(istio_requests_total{source_workload=~\"maas-default-gateway.*\",destination_service_name=~\".+-inference-pool.*\"}[$__rate_interval]), \"model\", \"$1\", \"destination_service_name\", \"(.+)-inference-pool.*\"))",
+          "legendFormat": "{{model}} {{response_code}}",
+          "range": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 30,
+            "stacking": {
+              "mode": "normal"
+            },
+            "showPoints": "never",
+            "thresholdsStyle": {
+              "mode": "off"
+            }
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      }
+    },
+    {
+      "id": 20,
+      "title": "게이트웨이 지연 P90",
+      "description": "gateway 가 본 요청 전체 시간 (인증·한도 검사 + 모델 응답)",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "rhoai-prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 8,
+        "y": 43
+      },
+      "type": "timeseries",
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "rhoai-prometheus"
+          },
+          "expr": "histogram_quantile(0.90, sum by (le, model) (label_replace(rate(istio_request_duration_milliseconds_bucket{source_workload=~\"maas-default-gateway.*\",destination_service_name=~\".+-inference-pool.*\"}[$__rate_interval]), \"model\", \"$1\", \"destination_service_name\", \"(.+)-inference-pool.*\")))",
+          "legendFormat": "{{model}}",
+          "range": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ms",
+          "min": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 0,
+            "stacking": {
+              "mode": "none"
+            },
+            "showPoints": "never",
+            "thresholdsStyle": {
+              "mode": "off"
+            }
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      }
+    },
+    {
+      "id": 21,
+      "title": "모델 TTFT P90",
+      "description": "vLLM 첫 토큰 응답시간 (MaaS 로 노출된 llm-d 모델)",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "rhoai-prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 16,
+        "y": 43
+      },
+      "type": "timeseries",
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "rhoai-prometheus"
+          },
+          "expr": "histogram_quantile(0.90, sum by (le, model_name) (rate(vllm:time_to_first_token_seconds_bucket{llm_isvc_name!=\"\",model_name=~\"$model\"}[$__rate_interval])))",
+          "legendFormat": "{{model_name}}",
+          "range": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "min": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "red",
+                "value": 2
+              }
+            ]
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 0,
+            "stacking": {
+              "mode": "none"
+            },
+            "showPoints": "never",
+            "thresholdsStyle": {
+              "mode": "line"
+            }
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      }
+    },
+    {
+      "id": 22,
+      "title": "모델 E2E 응답시간 P90",
+      "description": "vLLM 요청 접수 ~ 마지막 토큰",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "rhoai-prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 0,
+        "y": 51
+      },
+      "type": "timeseries",
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "rhoai-prometheus"
+          },
+          "expr": "histogram_quantile(0.90, sum by (le, model_name) (rate(vllm:e2e_request_latency_seconds_bucket{llm_isvc_name!=\"\",model_name=~\"$model\"}[$__rate_interval])))",
+          "legendFormat": "{{model_name}}",
+          "range": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "min": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 0,
+            "stacking": {
+              "mode": "none"
+            },
+            "showPoints": "never",
+            "thresholdsStyle": {
+              "mode": "off"
+            }
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      }
+    },
+    {
+      "id": 23,
+      "title": "모델 토큰 간 지연 P90",
+      "description": "vLLM inter-token latency",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "rhoai-prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 8,
+        "y": 51
+      },
+      "type": "timeseries",
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "rhoai-prometheus"
+          },
+          "expr": "histogram_quantile(0.90, sum by (le, model_name) (rate(vllm:inter_token_latency_seconds_bucket{llm_isvc_name!=\"\",model_name=~\"$model\"}[$__rate_interval])))",
+          "legendFormat": "{{model_name}}",
+          "range": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "min": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 0,
+            "stacking": {
+              "mode": "none"
+            },
+            "showPoints": "never",
+            "thresholdsStyle": {
+              "mode": "off"
+            }
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      }
+    },
+    {
+      "id": 24,
+      "title": "사용자별 요청당 토큰 (선택 기간)",
+      "description": "사용자별 성능 대신 쓸 수 있는 부하 지표: 요청이 클수록 지연이 길다",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "rhoai-prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 16,
+        "y": 51
+      },
+      "type": "timeseries",
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "rhoai-prometheus"
+          },
+          "expr": "sum by (user) (((increase(authorized_hits_total{user!=\"\",user=~\"$user\",subscription=~\"$subscription\",model=~\"$model\"}[1h]) and authorized_hits_total{user!=\"\",user=~\"$user\",subscription=~\"$subscription\",model=~\"$model\"} offset 1h) or authorized_hits_total{user!=\"\",user=~\"$user\",subscription=~\"$subscription\",model=~\"$model\"})) / sum by (user) (((increase(authorized_calls_total{user!=\"\",user=~\"$user\",subscription=~\"$subscription\"}[1h]) and authorized_calls_total{user!=\"\",user=~\"$user\",subscription=~\"$subscription\"} offset 1h) or authorized_calls_total{user!=\"\",user=~\"$user\",subscription=~\"$subscription\"}))",
+          "legendFormat": "{{user}}",
+          "range": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 0,
+            "stacking": {
+              "mode": "none"
+            },
+            "showPoints": "never",
+            "thresholdsStyle": {
+              "mode": "off"
+            }
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,48 @@
+# 모델 namespace 에 default-deny NetworkPolicy 가 있을 때 필요한 허용 (샘플)
+# - <모델 namespace> 를 바꾸고, 기존 정책과 겹치지 않는지 검토한다
+# - 1: 메트릭 수집 (UWM, RHOAI collector). 2: 트레이스 전송 (llm-d spec.tracing 을 쓸 때)
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-metrics-scrape
+  namespace: <모델 namespace>
+spec:
+  podSelector: {}
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: openshift-user-workload-monitoring
+        # RHOAI collector 파드만 (redhat-ods-monitoring 전체가 아님)
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: redhat-ods-monitoring
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/component: opentelemetry-collector
+              app.kubernetes.io/instance: redhat-ods-monitoring.data-science-collector
+      ports:
+        - {protocol: TCP, port: 8080}   # raw vLLM
+        - {protocol: TCP, port: 8000}   # llm-d vLLM
+        - {protocol: TCP, port: 9090}   # llm-d EPP
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-trace-export
+  namespace: <모델 namespace>
+spec:
+  podSelector: {}
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: redhat-ods-monitoring
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/component: opentelemetry-collector
+              app.kubernetes.io/instance: redhat-ods-monitoring.data-science-collector
+      ports:
+        - {protocol: TCP, port: 4317}

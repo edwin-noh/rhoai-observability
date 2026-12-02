@@ -1,0 +1,16 @@
+# RHOAI 관측성 스택 (Technology Preview). DSCInitialization 에 merge 한다 (전체 교체 금지)
+#   oc patch dsci default-dsci --type=merge --patch-file=20-dsci-monitoring.yaml   ← 검토 후
+# 선행: Cluster Observability Operator (metrics), + Tempo Operator, Red Hat build of OpenTelemetry (traces)
+spec:
+  monitoring:
+    managementState: Managed
+    namespace: redhat-ods-monitoring
+    metrics:
+      storage:
+        size: 50Gi          # 고객 저장소 정책에 맞춘다
+        retention: 90d
+    traces:                 # 트레이스를 쓰지 않으면 이 블록을 뺀다
+      sampleRatio: '0.1'
+      storage:
+        backend: pv         # pv | s3 | gcs
+        retention: 2160h

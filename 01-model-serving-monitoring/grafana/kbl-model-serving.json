@@ -1,0 +1,3213 @@
+{
+  "uid": "kbl-model-serving",
+  "title": "KBL 모델 서빙 모니터링",
+  "description": "RHOAI 에 배포된 모델(raw, llm-d/MaaS)별 GPU·KV cache·CPU·메모리, 토큰, 성능. 데이터: OpenShift Thanos Querier. dcgm-exporter 4.8/4.9 호환",
+  "editable": true,
+  "schemaVersion": 39,
+  "tags": [
+    "kbl",
+    "rhoai"
+  ],
+  "time": {
+    "from": "now-6h",
+    "to": "now"
+  },
+  "refresh": "1m",
+  "templating": {
+    "list": [
+      {
+        "name": "namespace",
+        "label": "프로젝트",
+        "type": "query",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "prometheus"
+        },
+        "query": {
+          "query": "label_values(vllm:num_requests_running, namespace)",
+          "refId": "V"
+        },
+        "definition": "label_values(vllm:num_requests_running, namespace)",
+        "includeAll": true,
+        "multi": true,
+        "allValue": ".*",
+        "refresh": 2,
+        "sort": 1,
+        "current": {
+          "selected": true,
+          "text": "All",
+          "value": "$__all"
+        }
+      },
+      {
+        "name": "model",
+        "label": "모델",
+        "type": "query",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "prometheus"
+        },
+        "query": {
+          "query": "label_values(vllm:num_requests_running{namespace=~\"$namespace\"}, model_name)",
+          "refId": "V"
+        },
+        "definition": "label_values(vllm:num_requests_running{namespace=~\"$namespace\"}, model_name)",
+        "includeAll": true,
+        "multi": true,
+        "allValue": ".*",
+        "refresh": 2,
+        "sort": 1,
+        "current": {
+          "selected": true,
+          "text": "All",
+          "value": "$__all"
+        }
+      }
+    ]
+  },
+  "panels": [
+    {
+      "type": "row",
+      "title": "요약",
+      "collapsed": false,
+      "id": 1,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 0
+      },
+      "panels": []
+    },
+    {
+      "id": 2,
+      "title": "서빙 중인 모델",
+      "description": "실행 중 파드가 있는 ISVC / LLMInferenceService 수",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 3,
+        "x": 0,
+        "y": 1
+      },
+      "type": "stat",
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "count(count by (namespace, model_name) (group by (namespace, pod, model_name) ((label_replace(kube_pod_labels{namespace=~\"$namespace\",label_serving_kserve_io_inferenceservice!=\"\",label_serving_kserve_io_inferenceservice=~\"$model\"}, \"model_name\", \"$1\", \"label_serving_kserve_io_inferenceservice\", \"(.+)\") or label_replace(kube_pod_labels{namespace=~\"$namespace\",label_app_kubernetes_io_part_of=\"llminferenceservice\",label_app_kubernetes_io_name=~\"$model\",label_app_kubernetes_io_component!~\".*router-scheduler\"}, \"model_name\", \"$1\", \"label_app_kubernetes_io_name\", \"(.+)\")) * on (namespace, pod) group_left () (max by (namespace, pod) (kube_pod_status_phase{phase=~\"Pending|Running\"}) == 1))))",
+          "legendFormat": "__auto",
+          "range": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "decimals": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value"
+      }
+    },
+    {
+      "id": 3,
+      "title": "모델 파드",
+      "description": "모델 워크로드 파드 수 (복제본, P/D, LWS 워커 포함. llm-d scheduler 제외)",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 3,
+        "x": 3,
+        "y": 1
+      },
+      "type": "stat",
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "count(group by (namespace, pod, model_name) ((label_replace(kube_pod_labels{namespace=~\"$namespace\",label_serving_kserve_io_inferenceservice!=\"\",label_serving_kserve_io_inferenceservice=~\"$model\"}, \"model_name\", \"$1\", \"label_serving_kserve_io_inferenceservice\", \"(.+)\") or label_replace(kube_pod_labels{namespace=~\"$namespace\",label_app_kubernetes_io_part_of=\"llminferenceservice\",label_app_kubernetes_io_name=~\"$model\",label_app_kubernetes_io_component!~\".*router-scheduler\"}, \"model_name\", \"$1\", \"label_app_kubernetes_io_name\", \"(.+)\")) * on (namespace, pod) group_left () (max by (namespace, pod) (kube_pod_status_phase{phase=~\"Pending|Running\"}) == 1)))",
+          "legendFormat": "__auto",
+          "range": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "decimals": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value"
+      }
+    },
+    {
+      "id": 4,
+      "title": "할당 GPU (전체 GPU)",
+      "description": "모델 파드가 요청한 nvidia.com/gpu 합",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 3,
+        "x": 6,
+        "y": 1
+      },
+      "type": "stat",
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sum(kube_pod_container_resource_requests{resource=\"nvidia_com_gpu\"} * on (namespace, pod) group_left () group by (namespace, pod, model_name) ((label_replace(kube_pod_labels{namespace=~\"$namespace\",label_serving_kserve_io_inferenceservice!=\"\",label_serving_kserve_io_inferenceservice=~\"$model\"}, \"model_name\", \"$1\", \"label_serving_kserve_io_inferenceservice\", \"(.+)\") or label_replace(kube_pod_labels{namespace=~\"$namespace\",label_app_kubernetes_io_part_of=\"llminferenceservice\",label_app_kubernetes_io_name=~\"$model\",label_app_kubernetes_io_component!~\".*router-scheduler\"}, \"model_name\", \"$1\", \"label_app_kubernetes_io_name\", \"(.+)\")) * on (namespace, pod) group_left () (max by (namespace, pod) (kube_pod_status_phase{phase=~\"Pending|Running\"}) == 1))) or vector(0)",
+          "legendFormat": "__auto",
+          "range": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "decimals": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value"
+      }
+    },
+    {
+      "id": 5,
+      "title": "할당 MIG 슬라이스",
+      "description": "모델 파드가 요청한 nvidia.com/mig-* 합 (GPU 장 수가 아니다)",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 3,
+        "x": 9,
+        "y": 1
+      },
+      "type": "stat",
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sum(kube_pod_container_resource_requests{resource=~\"nvidia_com_mig_.*\"} * on (namespace, pod) group_left () group by (namespace, pod, model_name) ((label_replace(kube_pod_labels{namespace=~\"$namespace\",label_serving_kserve_io_inferenceservice!=\"\",label_serving_kserve_io_inferenceservice=~\"$model\"}, \"model_name\", \"$1\", \"label_serving_kserve_io_inferenceservice\", \"(.+)\") or label_replace(kube_pod_labels{namespace=~\"$namespace\",label_app_kubernetes_io_part_of=\"llminferenceservice\",label_app_kubernetes_io_name=~\"$model\",label_app_kubernetes_io_component!~\".*router-scheduler\"}, \"model_name\", \"$1\", \"label_app_kubernetes_io_name\", \"(.+)\")) * on (namespace, pod) group_left () (max by (namespace, pod) (kube_pod_status_phase{phase=~\"Pending|Running\"}) == 1))) or vector(0)",
+          "legendFormat": "__auto",
+          "range": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "decimals": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value"
+      }
+    },
+    {
+      "id": 6,
+      "title": "GPU 평균 사용률",
+      "description": "모델 파드에 매핑된 GPU 의 평균 (DCGM GPU_UTIL)",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 3,
+        "x": 12,
+        "y": 1
+      },
+      "type": "stat",
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "avg(label_replace(label_replace((DCGM_FI_DEV_GPU_UTIL_RATIO or DCGM_FI_DEV_GPU_UTIL / 100), \"namespace\", \"$1\", \"exported_namespace\", \"(.+)\"), \"pod\", \"$1\", \"exported_pod\", \"(.+)\") * on (namespace, pod) group_left () group by (namespace, pod, model_name) ((label_replace(kube_pod_labels{namespace=~\"$namespace\",label_serving_kserve_io_inferenceservice!=\"\",label_serving_kserve_io_inferenceservice=~\"$model\"}, \"model_name\", \"$1\", \"label_serving_kserve_io_inferenceservice\", \"(.+)\") or label_replace(kube_pod_labels{namespace=~\"$namespace\",label_app_kubernetes_io_part_of=\"llminferenceservice\",label_app_kubernetes_io_name=~\"$model\",label_app_kubernetes_io_component!~\".*router-scheduler\"}, \"model_name\", \"$1\", \"label_app_kubernetes_io_name\", \"(.+)\")) * on (namespace, pod) group_left () (max by (namespace, pod) (kube_pod_status_phase{phase=~\"Pending|Running\"}) == 1)))",
+          "legendFormat": "__auto",
+          "range": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "min": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "decimals": 1
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value"
+      }
+    },
+    {
+      "id": 7,
+      "title": "요청률 (req/s)",
+      "description": "끝난 요청 수/초 (전체 모델)",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 3,
+        "x": 15,
+        "y": 1
+      },
+      "type": "stat",
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sum(rate(vllm:request_success_total{namespace=~\"$namespace\",model_name=~\"$model\"}[$__rate_interval]))",
+          "legendFormat": "__auto",
+          "range": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "decimals": 2
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value"
+      }
+    },
+    {
+      "id": 8,
+      "title": "토큰 처리량 (tokens/s)",
+      "description": "입력+출력 토큰/초 (전체 모델)",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 3,
+        "x": 18,
+        "y": 1
+      },
+      "type": "stat",
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sum(rate(vllm:prompt_tokens_total{namespace=~\"$namespace\",model_name=~\"$model\"}[$__rate_interval])) + sum(rate(vllm:generation_tokens_total{namespace=~\"$namespace\",model_name=~\"$model\"}[$__rate_interval]))",
+          "legendFormat": "__auto",
+          "range": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "decimals": 1
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value"
+      }
+    },
+    {
+      "id": 9,
+      "title": "TTFT P90 (선택 기간)",
+      "description": "첫 토큰 응답시간 90번째 백분위 (알림 기준 2s)",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 3,
+        "x": 21,
+        "y": 1
+      },
+      "type": "stat",
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "histogram_quantile(0.90, sum by (le) (increase(vllm:time_to_first_token_seconds_bucket{namespace=~\"$namespace\",model_name=~\"$model\"}[$__range])))",
+          "legendFormat": "__auto",
+          "range": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "min": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "red",
+                "value": 2
+              }
+            ]
+          },
+          "decimals": 2
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value"
+      }
+    },
+    {
+      "type": "row",
+      "title": "모델별 현황",
+      "collapsed": false,
+      "id": 10,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 5
+      },
+      "panels": []
+    },
+    {
+      "id": 11,
+      "title": "모델별 리소스 현황 (현재)",
+      "description": "모델 하나 = 한 행. GPU 사용률은 time-slicing 이면 한 파드에만 잡힌다 (README 5장)",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 9,
+        "w": 24,
+        "x": 0,
+        "y": 6
+      },
+      "type": "table",
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "count by (namespace, model_name) (group by (namespace, pod, model_name) ((label_replace(kube_pod_labels{namespace=~\"$namespace\",label_serving_kserve_io_inferenceservice!=\"\",label_serving_kserve_io_inferenceservice=~\"$model\"}, \"model_name\", \"$1\", \"label_serving_kserve_io_inferenceservice\", \"(.+)\") or label_replace(kube_pod_labels{namespace=~\"$namespace\",label_app_kubernetes_io_part_of=\"llminferenceservice\",label_app_kubernetes_io_name=~\"$model\",label_app_kubernetes_io_component!~\".*router-scheduler\"}, \"model_name\", \"$1\", \"label_app_kubernetes_io_name\", \"(.+)\")) * on (namespace, pod) group_left () (max by (namespace, pod) (kube_pod_status_phase{phase=~\"Pending|Running\"}) == 1)))",
+          "instant": true,
+          "range": false,
+          "format": "table"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sum by (namespace, model_name) (kube_pod_container_resource_requests{resource=\"nvidia_com_gpu\"} * on (namespace, pod) group_left (model_name) group by (namespace, pod, model_name) ((label_replace(kube_pod_labels{namespace=~\"$namespace\",label_serving_kserve_io_inferenceservice!=\"\",label_serving_kserve_io_inferenceservice=~\"$model\"}, \"model_name\", \"$1\", \"label_serving_kserve_io_inferenceservice\", \"(.+)\") or label_replace(kube_pod_labels{namespace=~\"$namespace\",label_app_kubernetes_io_part_of=\"llminferenceservice\",label_app_kubernetes_io_name=~\"$model\",label_app_kubernetes_io_component!~\".*router-scheduler\"}, \"model_name\", \"$1\", \"label_app_kubernetes_io_name\", \"(.+)\")) * on (namespace, pod) group_left () (max by (namespace, pod) (kube_pod_status_phase{phase=~\"Pending|Running\"}) == 1)))",
+          "instant": true,
+          "range": false,
+          "format": "table"
+        },
+        {
+          "refId": "C",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sum by (namespace, model_name) (kube_pod_container_resource_requests{resource=~\"nvidia_com_mig_.*\"} * on (namespace, pod) group_left (model_name) group by (namespace, pod, model_name) ((label_replace(kube_pod_labels{namespace=~\"$namespace\",label_serving_kserve_io_inferenceservice!=\"\",label_serving_kserve_io_inferenceservice=~\"$model\"}, \"model_name\", \"$1\", \"label_serving_kserve_io_inferenceservice\", \"(.+)\") or label_replace(kube_pod_labels{namespace=~\"$namespace\",label_app_kubernetes_io_part_of=\"llminferenceservice\",label_app_kubernetes_io_name=~\"$model\",label_app_kubernetes_io_component!~\".*router-scheduler\"}, \"model_name\", \"$1\", \"label_app_kubernetes_io_name\", \"(.+)\")) * on (namespace, pod) group_left () (max by (namespace, pod) (kube_pod_status_phase{phase=~\"Pending|Running\"}) == 1)))",
+          "instant": true,
+          "range": false,
+          "format": "table"
+        },
+        {
+          "refId": "D",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "avg by (namespace, model_name) (label_replace(label_replace((DCGM_FI_DEV_GPU_UTIL_RATIO or DCGM_FI_DEV_GPU_UTIL / 100), \"namespace\", \"$1\", \"exported_namespace\", \"(.+)\"), \"pod\", \"$1\", \"exported_pod\", \"(.+)\") * on (namespace, pod) group_left (model_name) group by (namespace, pod, model_name) ((label_replace(kube_pod_labels{namespace=~\"$namespace\",label_serving_kserve_io_inferenceservice!=\"\",label_serving_kserve_io_inferenceservice=~\"$model\"}, \"model_name\", \"$1\", \"label_serving_kserve_io_inferenceservice\", \"(.+)\") or label_replace(kube_pod_labels{namespace=~\"$namespace\",label_app_kubernetes_io_part_of=\"llminferenceservice\",label_app_kubernetes_io_name=~\"$model\",label_app_kubernetes_io_component!~\".*router-scheduler\"}, \"model_name\", \"$1\", \"label_app_kubernetes_io_name\", \"(.+)\")) * on (namespace, pod) group_left () (max by (namespace, pod) (kube_pod_status_phase{phase=~\"Pending|Running\"}) == 1)))",
+          "instant": true,
+          "range": false,
+          "format": "table"
+        },
+        {
+          "refId": "E",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "max by (namespace, model_name) (vllm:kv_cache_usage_perc{namespace=~\"$namespace\",model_name=~\"$model\"})",
+          "instant": true,
+          "range": false,
+          "format": "table"
+        },
+        {
+          "refId": "F",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sum by (namespace, model_name) (rate(container_cpu_usage_seconds_total{container!=\"\",container!=\"POD\"}[5m]) * on (namespace, pod) group_left (model_name) group by (namespace, pod, model_name) ((label_replace(kube_pod_labels{namespace=~\"$namespace\",label_serving_kserve_io_inferenceservice!=\"\",label_serving_kserve_io_inferenceservice=~\"$model\"}, \"model_name\", \"$1\", \"label_serving_kserve_io_inferenceservice\", \"(.+)\") or label_replace(kube_pod_labels{namespace=~\"$namespace\",label_app_kubernetes_io_part_of=\"llminferenceservice\",label_app_kubernetes_io_name=~\"$model\",label_app_kubernetes_io_component!~\".*router-scheduler\"}, \"model_name\", \"$1\", \"label_app_kubernetes_io_name\", \"(.+)\")) * on (namespace, pod) group_left () (max by (namespace, pod) (kube_pod_status_phase{phase=~\"Pending|Running\"}) == 1)))",
+          "instant": true,
+          "range": false,
+          "format": "table"
+        },
+        {
+          "refId": "G",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sum by (namespace, model_name) (container_memory_working_set_bytes{container!=\"\",container!=\"POD\"} * on (namespace, pod) group_left (model_name) group by (namespace, pod, model_name) ((label_replace(kube_pod_labels{namespace=~\"$namespace\",label_serving_kserve_io_inferenceservice!=\"\",label_serving_kserve_io_inferenceservice=~\"$model\"}, \"model_name\", \"$1\", \"label_serving_kserve_io_inferenceservice\", \"(.+)\") or label_replace(kube_pod_labels{namespace=~\"$namespace\",label_app_kubernetes_io_part_of=\"llminferenceservice\",label_app_kubernetes_io_name=~\"$model\",label_app_kubernetes_io_component!~\".*router-scheduler\"}, \"model_name\", \"$1\", \"label_app_kubernetes_io_name\", \"(.+)\")) * on (namespace, pod) group_left () (max by (namespace, pod) (kube_pod_status_phase{phase=~\"Pending|Running\"}) == 1)))",
+          "instant": true,
+          "range": false,
+          "format": "table"
+        },
+        {
+          "refId": "H",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sum by (namespace, model_name) (vllm:num_requests_running{namespace=~\"$namespace\",model_name=~\"$model\"})",
+          "instant": true,
+          "range": false,
+          "format": "table"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "파드"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "short"
+              },
+              {
+                "id": "decimals",
+                "value": 2
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "GPU"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "short"
+              },
+              {
+                "id": "decimals",
+                "value": 2
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "MIG 슬라이스"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "short"
+              },
+              {
+                "id": "decimals",
+                "value": 2
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "GPU 사용률"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "percentunit"
+              },
+              {
+                "id": "decimals",
+                "value": 2
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "KV cache"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "percentunit"
+              },
+              {
+                "id": "decimals",
+                "value": 2
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "CPU(core)"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "short"
+              },
+              {
+                "id": "decimals",
+                "value": 2
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "메모리"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "bytes"
+              },
+              {
+                "id": "decimals",
+                "value": 2
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "실행 중 요청"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "short"
+              },
+              {
+                "id": "decimals",
+                "value": 2
+              }
+            ]
+          }
+        ]
+      },
+      "transformations": [
+        {
+          "id": "merge",
+          "options": {}
+        },
+        {
+          "id": "filterFieldsByName",
+          "options": {
+            "include": {
+              "names": [
+                "Value #A",
+                "Value #B",
+                "Value #C",
+                "Value #D",
+                "Value #E",
+                "Value #F",
+                "Value #G",
+                "Value #H",
+                "model_name",
+                "namespace"
+              ]
+            }
+          }
+        },
+        {
+          "id": "organize",
+          "options": {
+            "renameByName": {
+              "Value #A": "파드",
+              "Value #B": "GPU",
+              "Value #C": "MIG 슬라이스",
+              "Value #D": "GPU 사용률",
+              "Value #E": "KV cache",
+              "Value #F": "CPU(core)",
+              "Value #G": "메모리",
+              "Value #H": "실행 중 요청"
+            },
+            "indexByName": {
+              "namespace": 0,
+              "model_name": 1,
+              "Value #A": 2,
+              "Value #B": 3,
+              "Value #C": 4,
+              "Value #D": 5,
+              "Value #E": 6,
+              "Value #F": 7,
+              "Value #G": 8,
+              "Value #H": 9
+            }
+          }
+        }
+      ]
+    },
+    {
+      "type": "row",
+      "title": "GPU 사용량 (다중 GPU·다중 노드)",
+      "collapsed": false,
+      "id": 12,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 15
+      },
+      "panels": []
+    },
+    {
+      "id": 13,
+      "title": "모델별 GPU 사용률",
+      "description": "모델이 쓰는 GPU 들의 평균 (TP=8 이면 8장 평균). MIG 인스턴스에서는 이 값이 없다 → 아래 엔진 활성도",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 0,
+        "y": 16
+      },
+      "type": "timeseries",
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "avg by (namespace, model_name) (label_replace(label_replace((DCGM_FI_DEV_GPU_UTIL_RATIO or DCGM_FI_DEV_GPU_UTIL / 100), \"namespace\", \"$1\", \"exported_namespace\", \"(.+)\"), \"pod\", \"$1\", \"exported_pod\", \"(.+)\") * on (namespace, pod) group_left (model_name) group by (namespace, pod, model_name) ((label_replace(kube_pod_labels{namespace=~\"$namespace\",label_serving_kserve_io_inferenceservice!=\"\",label_serving_kserve_io_inferenceservice=~\"$model\"}, \"model_name\", \"$1\", \"label_serving_kserve_io_inferenceservice\", \"(.+)\") or label_replace(kube_pod_labels{namespace=~\"$namespace\",label_app_kubernetes_io_part_of=\"llminferenceservice\",label_app_kubernetes_io_name=~\"$model\",label_app_kubernetes_io_component!~\".*router-scheduler\"}, \"model_name\", \"$1\", \"label_app_kubernetes_io_name\", \"(.+)\")) * on (namespace, pod) group_left () (max by (namespace, pod) (kube_pod_status_phase{phase=~\"Pending|Running\"}) == 1)))",
+          "legendFormat": "{{model_name}} ({{namespace}})",
+          "range": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "min": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "max": 1,
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 0,
+            "stacking": {
+              "mode": "none"
+            },
+            "showPoints": "never",
+            "thresholdsStyle": {
+              "mode": "off"
+            }
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      }
+    },
+    {
+      "id": 14,
+      "title": "GPU 장치별 사용률",
+      "description": "물리 GPU(노드·번호)별. 레전드의 파드 = DCGM 이 이 GPU 에 매핑한 파드",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 8,
+        "y": 16
+      },
+      "type": "timeseries",
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "max by (Hostname, hostname, gpu, modelName, exported_namespace, exported_pod) ((DCGM_FI_DEV_GPU_UTIL_RATIO or DCGM_FI_DEV_GPU_UTIL / 100))",
+          "legendFormat": "{{hostname}}{{Hostname}} GPU{{gpu}} → {{exported_namespace}}/{{exported_pod}}",
+          "range": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "min": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "max": 1,
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 0,
+            "stacking": {
+              "mode": "none"
+            },
+            "showPoints": "never",
+            "thresholdsStyle": {
+              "mode": "off"
+            }
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      }
+    },
+    {
+      "id": 15,
+      "title": "모델별 GPU 메모리 사용량",
+      "description": "TP 면 GPU 들의 합. vLLM 은 --gpu-memory-utilization 만큼 미리 잡으므로 거의 고정값이다. 실제 여유는 KV cache 로 본다",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 16,
+        "y": 16
+      },
+      "type": "timeseries",
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sum by (namespace, model_name) (label_replace(label_replace((DCGM_FI_DEV_FB_USED_BYTES or DCGM_FI_DEV_FB_USED * 1048576), \"namespace\", \"$1\", \"exported_namespace\", \"(.+)\"), \"pod\", \"$1\", \"exported_pod\", \"(.+)\") * on (namespace, pod) group_left (model_name) group by (namespace, pod, model_name) ((label_replace(kube_pod_labels{namespace=~\"$namespace\",label_serving_kserve_io_inferenceservice!=\"\",label_serving_kserve_io_inferenceservice=~\"$model\"}, \"model_name\", \"$1\", \"label_serving_kserve_io_inferenceservice\", \"(.+)\") or label_replace(kube_pod_labels{namespace=~\"$namespace\",label_app_kubernetes_io_part_of=\"llminferenceservice\",label_app_kubernetes_io_name=~\"$model\",label_app_kubernetes_io_component!~\".*router-scheduler\"}, \"model_name\", \"$1\", \"label_app_kubernetes_io_name\", \"(.+)\")) * on (namespace, pod) group_left () (max by (namespace, pod) (kube_pod_status_phase{phase=~\"Pending|Running\"}) == 1)))",
+          "legendFormat": "{{model_name}} ({{namespace}})",
+          "range": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "bytes",
+          "min": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 0,
+            "stacking": {
+              "mode": "none"
+            },
+            "showPoints": "never",
+            "thresholdsStyle": {
+              "mode": "off"
+            }
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      }
+    },
+    {
+      "id": 16,
+      "title": "GPU 장치별 메모리 사용률",
+      "description": "FB_USED / (FB_USED + FB_FREE)",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 0,
+        "y": 24
+      },
+      "type": "timeseries",
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "max by (Hostname, hostname, gpu, modelName) ((DCGM_FI_DEV_FB_USED_BYTES or DCGM_FI_DEV_FB_USED * 1048576) / ((DCGM_FI_DEV_FB_USED_BYTES or DCGM_FI_DEV_FB_USED * 1048576) + (DCGM_FI_DEV_FB_FREE_BYTES or DCGM_FI_DEV_FB_FREE * 1048576)))",
+          "legendFormat": "{{hostname}}{{Hostname}} GPU{{gpu}} {{modelName}}",
+          "range": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "min": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "max": 1,
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 0,
+            "stacking": {
+              "mode": "none"
+            },
+            "showPoints": "never",
+            "thresholdsStyle": {
+              "mode": "off"
+            }
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      }
+    },
+    {
+      "id": 17,
+      "title": "노드별 GPU 할당",
+      "description": "할당 가능(allocatable) 대비 실행 중 파드가 요청한 수. 리소스(전체 GPU / MIG 프로파일)별로 나눈다",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 8,
+        "y": 24
+      },
+      "type": "timeseries",
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sum by (node, resource) (kube_node_status_allocatable{resource=~\"nvidia_com_gpu|nvidia_com_mig_.*\"})",
+          "legendFormat": "할당 가능 {{node}} {{resource}}",
+          "range": true
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sum by (node, resource) (kube_pod_container_resource_requests{resource=~\"nvidia_com_gpu|nvidia_com_mig_.*\"} * on (namespace, pod) group_left () (max by (namespace, pod) (kube_pod_status_phase{phase=~\"Pending|Running\"}) == 1))",
+          "legendFormat": "요청 {{node}} {{resource}}",
+          "range": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 0,
+            "stacking": {
+              "mode": "none"
+            },
+            "showPoints": "never",
+            "thresholdsStyle": {
+              "mode": "off"
+            }
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      }
+    },
+    {
+      "id": 18,
+      "title": "모델별 할당 GPU",
+      "description": "kube_pod_container_resource_requests (nvidia.com/gpu, nvidia.com/mig-*). 리소스별로 나눈다",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 16,
+        "y": 24
+      },
+      "type": "timeseries",
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sum by (namespace, model_name, resource) (kube_pod_container_resource_requests{resource=~\"nvidia_com_gpu|nvidia_com_mig_.*\"} * on (namespace, pod) group_left (model_name) group by (namespace, pod, model_name) ((label_replace(kube_pod_labels{namespace=~\"$namespace\",label_serving_kserve_io_inferenceservice!=\"\",label_serving_kserve_io_inferenceservice=~\"$model\"}, \"model_name\", \"$1\", \"label_serving_kserve_io_inferenceservice\", \"(.+)\") or label_replace(kube_pod_labels{namespace=~\"$namespace\",label_app_kubernetes_io_part_of=\"llminferenceservice\",label_app_kubernetes_io_name=~\"$model\",label_app_kubernetes_io_component!~\".*router-scheduler\"}, \"model_name\", \"$1\", \"label_app_kubernetes_io_name\", \"(.+)\")) * on (namespace, pod) group_left () (max by (namespace, pod) (kube_pod_status_phase{phase=~\"Pending|Running\"}) == 1)))",
+          "legendFormat": "{{model_name}} ({{namespace}}) {{resource}}",
+          "range": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 30,
+            "stacking": {
+              "mode": "normal"
+            },
+            "showPoints": "never",
+            "thresholdsStyle": {
+              "mode": "off"
+            }
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      }
+    },
+    {
+      "type": "row",
+      "title": "GPU 활용 상세 (데이터센터 GPU 프로파일링 메트릭)",
+      "collapsed": false,
+      "id": 19,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 32
+      },
+      "panels": []
+    },
+    {
+      "id": 20,
+      "title": "모델별 GPU 엔진 활성도",
+      "description": "GR engine active (0~1). GPU_UTIL 보다 정확한 활용도이고 MIG 인스턴스에서도 나온다. 데이터센터 GPU 필요 (B300 가능, 소비자 GPU 는 비어 있음)",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 6,
+        "x": 0,
+        "y": 33
+      },
+      "type": "timeseries",
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "avg by (namespace, model_name) (label_replace(label_replace((DCGM_FI_PROF_GR_ENGINE_UTIL_RATIO or DCGM_FI_PROF_GR_ENGINE_ACTIVE), \"namespace\", \"$1\", \"exported_namespace\", \"(.+)\"), \"pod\", \"$1\", \"exported_pod\", \"(.+)\") * on (namespace, pod) group_left (model_name) group by (namespace, pod, model_name) ((label_replace(kube_pod_labels{namespace=~\"$namespace\",label_serving_kserve_io_inferenceservice!=\"\",label_serving_kserve_io_inferenceservice=~\"$model\"}, \"model_name\", \"$1\", \"label_serving_kserve_io_inferenceservice\", \"(.+)\") or label_replace(kube_pod_labels{namespace=~\"$namespace\",label_app_kubernetes_io_part_of=\"llminferenceservice\",label_app_kubernetes_io_name=~\"$model\",label_app_kubernetes_io_component!~\".*router-scheduler\"}, \"model_name\", \"$1\", \"label_app_kubernetes_io_name\", \"(.+)\")) * on (namespace, pod) group_left () (max by (namespace, pod) (kube_pod_status_phase{phase=~\"Pending|Running\"}) == 1)))",
+          "legendFormat": "{{model_name}} ({{namespace}})",
+          "range": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "min": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "max": 1,
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 0,
+            "stacking": {
+              "mode": "none"
+            },
+            "showPoints": "never",
+            "thresholdsStyle": {
+              "mode": "off"
+            }
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      }
+    },
+    {
+      "id": 21,
+      "title": "장치·MIG 인스턴스별 엔진 활성도",
+      "description": "MIG 면 GPU_I_ID / GPU_I_PROFILE 별로 따로 보인다",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 6,
+        "x": 6,
+        "y": 33
+      },
+      "type": "timeseries",
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "max by (Hostname, hostname, gpu, modelName, GPU_I_ID, GPU_I_PROFILE, exported_pod) ((DCGM_FI_PROF_GR_ENGINE_UTIL_RATIO or DCGM_FI_PROF_GR_ENGINE_ACTIVE))",
+          "legendFormat": "{{hostname}}{{Hostname}} GPU{{gpu}} MIG{{GPU_I_ID}} {{GPU_I_PROFILE}} → {{exported_pod}}",
+          "range": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "min": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "max": 1,
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 0,
+            "stacking": {
+              "mode": "none"
+            },
+            "showPoints": "never",
+            "thresholdsStyle": {
+              "mode": "off"
+            }
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      }
+    },
+    {
+      "id": 22,
+      "title": "Tensor core 활성도",
+      "description": "LLM 추론 연산이 Tensor core 를 얼마나 쓰는지",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 6,
+        "x": 12,
+        "y": 33
+      },
+      "type": "timeseries",
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "max by (Hostname, hostname, gpu, modelName, GPU_I_ID) ((DCGM_FI_PROF_TENSOR_UTIL_RATIO or DCGM_FI_PROF_PIPE_TENSOR_ACTIVE))",
+          "legendFormat": "{{hostname}}{{Hostname}} GPU{{gpu}} MIG{{GPU_I_ID}}",
+          "range": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "min": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "max": 1,
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 0,
+            "stacking": {
+              "mode": "none"
+            },
+            "showPoints": "never",
+            "thresholdsStyle": {
+              "mode": "off"
+            }
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      }
+    },
+    {
+      "id": 23,
+      "title": "GPU 메모리 대역폭 활용",
+      "description": "DRAM active (0~1). decode 단계는 메모리 대역폭에 묶인다",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 6,
+        "x": 18,
+        "y": 33
+      },
+      "type": "timeseries",
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "max by (Hostname, hostname, gpu, modelName, GPU_I_ID) ((DCGM_FI_PROF_DRAM_UTIL_RATIO or DCGM_FI_PROF_DRAM_ACTIVE))",
+          "legendFormat": "{{hostname}}{{Hostname}} GPU{{gpu}} MIG{{GPU_I_ID}}",
+          "range": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "min": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "max": 1,
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 0,
+            "stacking": {
+              "mode": "none"
+            },
+            "showPoints": "never",
+            "thresholdsStyle": {
+              "mode": "off"
+            }
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      }
+    },
+    {
+      "id": 24,
+      "title": "NVLink 처리량 (장치별)",
+      "description": "GPU 간 통신량. 텐서 병렬(TP) 모델에서 커진다. 4.8.x 는 MB/s 를 bytes/s 로 환산",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 24,
+        "x": 0,
+        "y": 41
+      },
+      "type": "timeseries",
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sum by (Hostname, hostname, gpu, modelName) ((DCGM_FI_DEV_NVLINK_THROUGHPUT_BYTES_PER_SECOND or DCGM_FI_DEV_NVLINK_BANDWIDTH_TOTAL * 1000000))",
+          "legendFormat": "{{hostname}}{{Hostname}} GPU{{gpu}}",
+          "range": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "Bps",
+          "min": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 0,
+            "stacking": {
+              "mode": "none"
+            },
+            "showPoints": "never",
+            "thresholdsStyle": {
+              "mode": "off"
+            }
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      }
+    },
+    {
+      "type": "row",
+      "title": "GPU 상태",
+      "collapsed": false,
+      "id": 25,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 49
+      },
+      "panels": []
+    },
+    {
+      "id": 26,
+      "title": "최근 XID 오류 코드 (장치별)",
+      "description": "0 = 없음. 값은 마지막 XID 코드다 (예: 79 = GPU 가 버스에서 떨어짐, 48·94·95 = ECC)",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 6,
+        "x": 0,
+        "y": 50
+      },
+      "type": "timeseries",
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "max by (Hostname, hostname, gpu, modelName) ((DCGM_FI_DEV_XID_ERROR or DCGM_FI_DEV_XID_ERRORS))",
+          "legendFormat": "{{hostname}}{{Hostname}} GPU{{gpu}}",
+          "range": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 0,
+            "stacking": {
+              "mode": "none"
+            },
+            "showPoints": "never",
+            "thresholdsStyle": {
+              "mode": "off"
+            }
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      }
+    },
+    {
+      "id": 27,
+      "title": "Row remap 실패",
+      "description": "1 이면 GPU 메모리 교체 대상 (DCGM row remapping failure)",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 6,
+        "x": 6,
+        "y": 50
+      },
+      "type": "timeseries",
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "max by (Hostname, hostname, gpu, modelName) ((DCGM_FI_DEV_ROW_REMAP_FAILED or DCGM_FI_DEV_ROW_REMAP_FAILURE))",
+          "legendFormat": "{{hostname}}{{Hostname}} GPU{{gpu}}",
+          "range": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 0,
+            "stacking": {
+              "mode": "none"
+            },
+            "showPoints": "never",
+            "thresholdsStyle": {
+              "mode": "off"
+            }
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      }
+    },
+    {
+      "id": 28,
+      "title": "GPU 온도 (°C)",
+      "description": "장치별 온도",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 6,
+        "x": 12,
+        "y": 50
+      },
+      "type": "timeseries",
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "max by (Hostname, hostname, gpu, modelName) ((DCGM_FI_DEV_GPU_TEMP_CELSIUS or DCGM_FI_DEV_GPU_TEMP))",
+          "legendFormat": "{{hostname}}{{Hostname}} GPU{{gpu}}",
+          "range": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 0,
+            "stacking": {
+              "mode": "none"
+            },
+            "showPoints": "never",
+            "thresholdsStyle": {
+              "mode": "off"
+            }
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      }
+    },
+    {
+      "id": 29,
+      "title": "GPU 전력 (W)",
+      "description": "장치별 보드 전력",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 6,
+        "x": 18,
+        "y": 50
+      },
+      "type": "timeseries",
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "max by (Hostname, hostname, gpu, modelName) ((DCGM_FI_DEV_BOARD_POWER_WATTS or DCGM_FI_DEV_POWER_USAGE))",
+          "legendFormat": "{{hostname}}{{Hostname}} GPU{{gpu}}",
+          "range": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 0,
+            "stacking": {
+              "mode": "none"
+            },
+            "showPoints": "never",
+            "thresholdsStyle": {
+              "mode": "off"
+            }
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      }
+    },
+    {
+      "type": "row",
+      "title": "llm-d 스케줄러 (EPP, llm-d 모델만)",
+      "collapsed": false,
+      "id": 30,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 58
+      },
+      "panels": []
+    },
+    {
+      "id": 31,
+      "title": "준비된 엔드포인트",
+      "description": "EPP 가 요청을 보낼 수 있는 vLLM 엔드포인트 수 (llm_d_epp_ready_endpoints). 줄면 복제본 장애",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 6,
+        "x": 0,
+        "y": 59
+      },
+      "type": "timeseries",
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "max by (namespace, llm_isvc_name) (llm_d_epp_ready_endpoints{namespace=~\"$namespace\",llm_isvc_name=~\"$model\"})",
+          "legendFormat": "{{llm_isvc_name}} ({{namespace}})",
+          "range": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 0,
+            "stacking": {
+              "mode": "none"
+            },
+            "showPoints": "never",
+            "thresholdsStyle": {
+              "mode": "off"
+            }
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      }
+    },
+    {
+      "id": 32,
+      "title": "풀 평균 대기열 (± 표준편차)",
+      "description": "엔드포인트 대기열 평균과 편차. 편차가 크면 부하가 고르게 나뉘지 않는다",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 6,
+        "x": 6,
+        "y": 59
+      },
+      "type": "timeseries",
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "max by (namespace, llm_isvc_name) (llm_d_epp_average_queue_size{namespace=~\"$namespace\",llm_isvc_name=~\"$model\"})",
+          "legendFormat": "평균 {{llm_isvc_name}} ({{namespace}})",
+          "range": true
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "max by (namespace, llm_isvc_name) (llm_d_epp_std_dev_queue_size{namespace=~\"$namespace\",llm_isvc_name=~\"$model\"})",
+          "legendFormat": "표준편차 {{llm_isvc_name}} ({{namespace}})",
+          "range": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 0,
+            "stacking": {
+              "mode": "none"
+            },
+            "showPoints": "never",
+            "thresholdsStyle": {
+              "mode": "off"
+            }
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      }
+    },
+    {
+      "id": 33,
+      "title": "풀 평균 KV cache (± 표준편차)",
+      "description": "EPP 가 본 엔드포인트 KV cache 사용률 평균과 편차",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 6,
+        "x": 12,
+        "y": 59
+      },
+      "type": "timeseries",
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "max by (namespace, llm_isvc_name) (llm_d_epp_average_kv_cache_utilization{namespace=~\"$namespace\",llm_isvc_name=~\"$model\"})",
+          "legendFormat": "평균 {{llm_isvc_name}} ({{namespace}})",
+          "range": true
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "max by (namespace, llm_isvc_name) (llm_d_epp_std_dev_kv_cache_utilization{namespace=~\"$namespace\",llm_isvc_name=~\"$model\"})",
+          "legendFormat": "표준편차 {{llm_isvc_name}} ({{namespace}})",
+          "range": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "min": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "max": 1,
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 0,
+            "stacking": {
+              "mode": "none"
+            },
+            "showPoints": "never",
+            "thresholdsStyle": {
+              "mode": "off"
+            }
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      }
+    },
+    {
+      "id": 34,
+      "title": "엔드포인트별 대기열",
+      "description": "llm_d_epp_per_endpoint_queue_size. 특정 복제본에 요청이 몰리는지 본다",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 6,
+        "x": 18,
+        "y": 59
+      },
+      "type": "timeseries",
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "max by (namespace, llm_isvc_name, model_server_endpoint) (llm_d_epp_per_endpoint_queue_size{namespace=~\"$namespace\",llm_isvc_name=~\"$model\"})",
+          "legendFormat": "{{model_server_endpoint}}",
+          "range": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 0,
+            "stacking": {
+              "mode": "none"
+            },
+            "showPoints": "never",
+            "thresholdsStyle": {
+              "mode": "off"
+            }
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      }
+    },
+    {
+      "type": "row",
+      "title": "KV cache · 동시 처리",
+      "collapsed": false,
+      "id": 35,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 67
+      },
+      "panels": []
+    },
+    {
+      "id": 36,
+      "title": "KV cache 사용률 (파드별)",
+      "description": "90% 이상이 지속되면 선점·지연 증가. TP/PP 엔진은 파드(리더) 단위로 보고한다",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 0,
+        "y": 68
+      },
+      "type": "timeseries",
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "max by (namespace, model_name, pod) (vllm:kv_cache_usage_perc{namespace=~\"$namespace\",model_name=~\"$model\"})",
+          "legendFormat": "{{model_name}} {{pod}}",
+          "range": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "min": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "red",
+                "value": 0.9
+              }
+            ]
+          },
+          "max": 1,
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 0,
+            "stacking": {
+              "mode": "none"
+            },
+            "showPoints": "never",
+            "thresholdsStyle": {
+              "mode": "line"
+            }
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      }
+    },
+    {
+      "id": 37,
+      "title": "실행·대기 요청",
+      "description": "대기가 계속 쌓이면 max-num-seqs 나 복제본이 부족하다",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 8,
+        "y": 68
+      },
+      "type": "timeseries",
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sum by (namespace, model_name) (vllm:num_requests_running{namespace=~\"$namespace\",model_name=~\"$model\"})",
+          "legendFormat": "실행 {{model_name}} ({{namespace}})",
+          "range": true
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sum by (namespace, model_name) (vllm:num_requests_waiting{namespace=~\"$namespace\",model_name=~\"$model\"})",
+          "legendFormat": "대기 {{model_name}} ({{namespace}})",
+          "range": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 0,
+            "stacking": {
+              "mode": "none"
+            },
+            "showPoints": "never",
+            "thresholdsStyle": {
+              "mode": "off"
+            }
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      }
+    },
+    {
+      "id": 38,
+      "title": "선점(preemption)/초",
+      "description": "KV cache 부족으로 밀려난 요청",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 16,
+        "y": 68
+      },
+      "type": "timeseries",
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sum by (namespace, model_name) (rate(vllm:num_preemptions_total{namespace=~\"$namespace\",model_name=~\"$model\"}[$__rate_interval]))",
+          "legendFormat": "{{model_name}} ({{namespace}})",
+          "range": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 0,
+            "stacking": {
+              "mode": "none"
+            },
+            "showPoints": "never",
+            "thresholdsStyle": {
+              "mode": "off"
+            }
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      }
+    },
+    {
+      "type": "row",
+      "title": "CPU · 메모리",
+      "collapsed": false,
+      "id": 39,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 76
+      },
+      "panels": []
+    },
+    {
+      "id": 40,
+      "title": "모델별 CPU 사용량 (core)",
+      "description": "모델 파드의 모든 컨테이너 합 (vLLM, modelcar, kube-rbac-proxy 등). 요청량을 함께 표시",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 77
+      },
+      "type": "timeseries",
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sum by (namespace, model_name) (rate(container_cpu_usage_seconds_total{container!=\"\",container!=\"POD\"}[$__rate_interval]) * on (namespace, pod) group_left (model_name) group by (namespace, pod, model_name) ((label_replace(kube_pod_labels{namespace=~\"$namespace\",label_serving_kserve_io_inferenceservice!=\"\",label_serving_kserve_io_inferenceservice=~\"$model\"}, \"model_name\", \"$1\", \"label_serving_kserve_io_inferenceservice\", \"(.+)\") or label_replace(kube_pod_labels{namespace=~\"$namespace\",label_app_kubernetes_io_part_of=\"llminferenceservice\",label_app_kubernetes_io_name=~\"$model\",label_app_kubernetes_io_component!~\".*router-scheduler\"}, \"model_name\", \"$1\", \"label_app_kubernetes_io_name\", \"(.+)\")) * on (namespace, pod) group_left () (max by (namespace, pod) (kube_pod_status_phase{phase=~\"Pending|Running\"}) == 1)))",
+          "legendFormat": "{{model_name}} ({{namespace}})",
+          "range": true
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sum by (namespace, model_name) (kube_pod_container_resource_requests{resource=\"cpu\"} * on (namespace, pod) group_left (model_name) group by (namespace, pod, model_name) ((label_replace(kube_pod_labels{namespace=~\"$namespace\",label_serving_kserve_io_inferenceservice!=\"\",label_serving_kserve_io_inferenceservice=~\"$model\"}, \"model_name\", \"$1\", \"label_serving_kserve_io_inferenceservice\", \"(.+)\") or label_replace(kube_pod_labels{namespace=~\"$namespace\",label_app_kubernetes_io_part_of=\"llminferenceservice\",label_app_kubernetes_io_name=~\"$model\",label_app_kubernetes_io_component!~\".*router-scheduler\"}, \"model_name\", \"$1\", \"label_app_kubernetes_io_name\", \"(.+)\")) * on (namespace, pod) group_left () (max by (namespace, pod) (kube_pod_status_phase{phase=~\"Pending|Running\"}) == 1)))",
+          "legendFormat": "요청 {{model_name}} ({{namespace}})",
+          "range": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 0,
+            "stacking": {
+              "mode": "none"
+            },
+            "showPoints": "never",
+            "thresholdsStyle": {
+              "mode": "off"
+            }
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      }
+    },
+    {
+      "id": 41,
+      "title": "모델별 메모리 사용량 (working set)",
+      "description": "container_memory_working_set_bytes 합. 요청량을 함께 표시",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 77
+      },
+      "type": "timeseries",
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sum by (namespace, model_name) (container_memory_working_set_bytes{container!=\"\",container!=\"POD\"} * on (namespace, pod) group_left (model_name) group by (namespace, pod, model_name) ((label_replace(kube_pod_labels{namespace=~\"$namespace\",label_serving_kserve_io_inferenceservice!=\"\",label_serving_kserve_io_inferenceservice=~\"$model\"}, \"model_name\", \"$1\", \"label_serving_kserve_io_inferenceservice\", \"(.+)\") or label_replace(kube_pod_labels{namespace=~\"$namespace\",label_app_kubernetes_io_part_of=\"llminferenceservice\",label_app_kubernetes_io_name=~\"$model\",label_app_kubernetes_io_component!~\".*router-scheduler\"}, \"model_name\", \"$1\", \"label_app_kubernetes_io_name\", \"(.+)\")) * on (namespace, pod) group_left () (max by (namespace, pod) (kube_pod_status_phase{phase=~\"Pending|Running\"}) == 1)))",
+          "legendFormat": "{{model_name}} ({{namespace}})",
+          "range": true
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sum by (namespace, model_name) (kube_pod_container_resource_requests{resource=\"memory\"} * on (namespace, pod) group_left (model_name) group by (namespace, pod, model_name) ((label_replace(kube_pod_labels{namespace=~\"$namespace\",label_serving_kserve_io_inferenceservice!=\"\",label_serving_kserve_io_inferenceservice=~\"$model\"}, \"model_name\", \"$1\", \"label_serving_kserve_io_inferenceservice\", \"(.+)\") or label_replace(kube_pod_labels{namespace=~\"$namespace\",label_app_kubernetes_io_part_of=\"llminferenceservice\",label_app_kubernetes_io_name=~\"$model\",label_app_kubernetes_io_component!~\".*router-scheduler\"}, \"model_name\", \"$1\", \"label_app_kubernetes_io_name\", \"(.+)\")) * on (namespace, pod) group_left () (max by (namespace, pod) (kube_pod_status_phase{phase=~\"Pending|Running\"}) == 1)))",
+          "legendFormat": "요청 {{model_name}} ({{namespace}})",
+          "range": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "bytes",
+          "min": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 0,
+            "stacking": {
+              "mode": "none"
+            },
+            "showPoints": "never",
+            "thresholdsStyle": {
+              "mode": "off"
+            }
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      }
+    },
+    {
+      "type": "row",
+      "title": "토큰 사용량",
+      "collapsed": false,
+      "id": 42,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 85
+      },
+      "panels": []
+    },
+    {
+      "id": 43,
+      "title": "토큰 처리량 (tokens/s)",
+      "description": "모델별 입력·출력 토큰 속도",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 0,
+        "y": 86
+      },
+      "type": "timeseries",
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sum by (namespace, model_name) (rate(vllm:prompt_tokens_total{namespace=~\"$namespace\",model_name=~\"$model\"}[$__rate_interval]))",
+          "legendFormat": "입력 {{model_name}} ({{namespace}})",
+          "range": true
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sum by (namespace, model_name) (rate(vllm:generation_tokens_total{namespace=~\"$namespace\",model_name=~\"$model\"}[$__rate_interval]))",
+          "legendFormat": "출력 {{model_name}} ({{namespace}})",
+          "range": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 0,
+            "stacking": {
+              "mode": "none"
+            },
+            "showPoints": "never",
+            "thresholdsStyle": {
+              "mode": "off"
+            }
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      }
+    },
+    {
+      "id": 44,
+      "title": "시간당 토큰 (입력+출력)",
+      "description": "모델별 1시간 누적",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 8,
+        "y": 86
+      },
+      "type": "timeseries",
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sum by (namespace, model_name) (increase(vllm:prompt_tokens_total{namespace=~\"$namespace\",model_name=~\"$model\"}[1h]) + increase(vllm:generation_tokens_total{namespace=~\"$namespace\",model_name=~\"$model\"}[1h]))",
+          "legendFormat": "{{model_name}} ({{namespace}})",
+          "range": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 30,
+            "stacking": {
+              "mode": "normal"
+            },
+            "showPoints": "never",
+            "thresholdsStyle": {
+              "mode": "off"
+            }
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      }
+    },
+    {
+      "id": 45,
+      "title": "요청률 (req/s)",
+      "description": "모델별 끝난 요청/초",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 16,
+        "y": 86
+      },
+      "type": "timeseries",
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sum by (namespace, model_name) (rate(vllm:request_success_total{namespace=~\"$namespace\",model_name=~\"$model\"}[$__rate_interval]))",
+          "legendFormat": "{{model_name}} ({{namespace}})",
+          "range": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 0,
+            "stacking": {
+              "mode": "none"
+            },
+            "showPoints": "never",
+            "thresholdsStyle": {
+              "mode": "off"
+            }
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      }
+    },
+    {
+      "type": "row",
+      "title": "성능",
+      "collapsed": false,
+      "id": 46,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 94
+      },
+      "panels": []
+    },
+    {
+      "id": 47,
+      "title": "TTFT (P50 / P90 / P99)",
+      "description": "첫 토큰 응답시간. 빨간 선 = 알림 기준 2s",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 0,
+        "y": 95
+      },
+      "type": "timeseries",
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "histogram_quantile(0.5, sum by (le, namespace, model_name) (rate(vllm:time_to_first_token_seconds_bucket{namespace=~\"$namespace\",model_name=~\"$model\"}[$__rate_interval])))",
+          "legendFormat": "P50 {{model_name}} ({{namespace}})",
+          "range": true
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "histogram_quantile(0.9, sum by (le, namespace, model_name) (rate(vllm:time_to_first_token_seconds_bucket{namespace=~\"$namespace\",model_name=~\"$model\"}[$__rate_interval])))",
+          "legendFormat": "P90 {{model_name}} ({{namespace}})",
+          "range": true
+        },
+        {
+          "refId": "C",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "histogram_quantile(0.99, sum by (le, namespace, model_name) (rate(vllm:time_to_first_token_seconds_bucket{namespace=~\"$namespace\",model_name=~\"$model\"}[$__rate_interval])))",
+          "legendFormat": "P99 {{model_name}} ({{namespace}})",
+          "range": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "min": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "red",
+                "value": 2
+              }
+            ]
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 0,
+            "stacking": {
+              "mode": "none"
+            },
+            "showPoints": "never",
+            "thresholdsStyle": {
+              "mode": "line"
+            }
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      }
+    },
+    {
+      "id": 48,
+      "title": "E2E 응답시간 P90",
+      "description": "요청 접수 ~ 마지막 토큰",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 8,
+        "y": 95
+      },
+      "type": "timeseries",
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "histogram_quantile(0.9, sum by (le, namespace, model_name) (rate(vllm:e2e_request_latency_seconds_bucket{namespace=~\"$namespace\",model_name=~\"$model\"}[$__rate_interval])))",
+          "legendFormat": "{{model_name}} ({{namespace}})",
+          "range": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "min": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 0,
+            "stacking": {
+              "mode": "none"
+            },
+            "showPoints": "never",
+            "thresholdsStyle": {
+              "mode": "off"
+            }
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      }
+    },
+    {
+      "id": 49,
+      "title": "토큰 간 지연 P90 (ITL)",
+      "description": "출력 토큰 간격 = 체감 생성 속도",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 16,
+        "y": 95
+      },
+      "type": "timeseries",
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "histogram_quantile(0.9, sum by (le, namespace, model_name) (rate(vllm:inter_token_latency_seconds_bucket{namespace=~\"$namespace\",model_name=~\"$model\"}[$__rate_interval])))",
+          "legendFormat": "{{model_name}} ({{namespace}})",
+          "range": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "min": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 0,
+            "stacking": {
+              "mode": "none"
+            },
+            "showPoints": "never",
+            "thresholdsStyle": {
+              "mode": "off"
+            }
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      }
+    },
+    {
+      "id": 50,
+      "title": "대기 시간 P90",
+      "description": "스케줄러 큐에서 기다린 시간",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 0,
+        "y": 103
+      },
+      "type": "timeseries",
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "histogram_quantile(0.9, sum by (le, namespace, model_name) (rate(vllm:request_queue_time_seconds_bucket{namespace=~\"$namespace\",model_name=~\"$model\"}[$__rate_interval])))",
+          "legendFormat": "{{model_name}} ({{namespace}})",
+          "range": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "min": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 0,
+            "stacking": {
+              "mode": "none"
+            },
+            "showPoints": "never",
+            "thresholdsStyle": {
+              "mode": "off"
+            }
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      }
+    },
+    {
+      "id": 51,
+      "title": "Prefill / Decode 시간 P90",
+      "description": "입력 처리(prefill)와 출력 생성(decode) 구간",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 8,
+        "y": 103
+      },
+      "type": "timeseries",
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "histogram_quantile(0.9, sum by (le, namespace, model_name) (rate(vllm:request_prefill_time_seconds_bucket{namespace=~\"$namespace\",model_name=~\"$model\"}[$__rate_interval])))",
+          "legendFormat": "prefill {{model_name}} ({{namespace}})",
+          "range": true
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "histogram_quantile(0.9, sum by (le, namespace, model_name) (rate(vllm:request_decode_time_seconds_bucket{namespace=~\"$namespace\",model_name=~\"$model\"}[$__rate_interval])))",
+          "legendFormat": "decode {{model_name}} ({{namespace}})",
+          "range": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "min": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 0,
+            "stacking": {
+              "mode": "none"
+            },
+            "showPoints": "never",
+            "thresholdsStyle": {
+              "mode": "off"
+            }
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      }
+    },
+    {
+      "id": 52,
+      "title": "종료 사유별 요청 (req/s)",
+      "description": "stop/length = 정상, abort = 클라이언트 취소, error = 오류",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 16,
+        "y": 103
+      },
+      "type": "timeseries",
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sum by (finished_reason) (rate(vllm:request_success_total{namespace=~\"$namespace\",model_name=~\"$model\"}[$__rate_interval]))",
+          "legendFormat": "{{finished_reason}}",
+          "range": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 30,
+            "stacking": {
+              "mode": "normal"
+            },
+            "showPoints": "never",
+            "thresholdsStyle": {
+              "mode": "off"
+            }
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      }
+    }
+  ]
+}

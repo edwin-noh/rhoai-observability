@@ -1,0 +1,8 @@
+# 커스텀 관측성 대시보드용 프로젝트. 콘솔 Observe → Dashboards (Perses) 에서 이 프로젝트를 고른다
+# (이 프로젝트를 볼 수 있는 사용자만 대시보드를 본다)
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: kbl-observability
+  labels:
+    kblife.co.kr/purpose: observability

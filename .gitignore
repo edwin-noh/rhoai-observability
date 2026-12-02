@@ -1,0 +1,5 @@
+# 생성물: python3 scripts/build_bundle.py --tar 로 다시 만든다 (docs/06-delivery-bundle.md)
+bundle/
+__pycache__/
+*.pyc
+.DS_Store

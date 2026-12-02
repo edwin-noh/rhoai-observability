@@ -1,0 +1,14 @@
+apiVersion: grafana.integreatly.org/v1beta1
+kind: GrafanaDashboard
+metadata:
+  name: kbl-model-serving
+  namespace: grafana
+spec:
+  instanceSelector:
+    matchLabels:
+      instance: grafana
+  folder: KBL Observability
+  allowCrossNamespaceImport: false
+  configMapRef:
+    name: grafana-dashboard-kbl-model-serving
+    key: kbl-model-serving.json

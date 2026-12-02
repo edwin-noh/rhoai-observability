@@ -1,0 +1,36 @@
+# UWM 활성화 + UWM Prometheus 보존 기간·저장소 (샘플)
+# - cluster-monitoring-config 에 다른 설정이 이미 있으면 덮어쓰지 말고 키만 합친다
+# - NFS 는 Prometheus TSDB 저장소로 지원되지 않는다 (블록 스토리지 사용)
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: cluster-monitoring-config
+  namespace: openshift-monitoring
+data:
+  config.yaml: |
+    enableUserWorkload: true
+    prometheusK8s:
+      retention: 15d
+      volumeClaimTemplate:
+        spec:
+          storageClassName: <블록 스토리지 클래스>
+          resources:
+            requests:
+              storage: 100Gi
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: user-workload-monitoring-config
+  namespace: openshift-user-workload-monitoring
+data:
+  config.yaml: |
+    prometheus:
+      retention: 15d
+      retentionSize: 40GB
+      volumeClaimTemplate:
+        spec:
+          storageClassName: <블록 스토리지 클래스>
+          resources:
+            requests:
+              storage: 50Gi

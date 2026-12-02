@@ -1,0 +1,8 @@
+# service-ca 인증서 (thanos-querier.openshift-monitoring.svc 의 TLS 검증용). OpenShift 가 내용을 채운다
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: openshift-service-ca
+  namespace: kbl-observability
+  annotations:
+    service.beta.openshift.io/inject-cabundle: "true"

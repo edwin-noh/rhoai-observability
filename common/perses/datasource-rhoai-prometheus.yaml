@@ -1,0 +1,21 @@
+# RHOAI 관측성 스택(DSCI spec.monitoring, TP)의 Thanos Querier. 보존 90d (DSCI metrics.storage.retention)
+# - 02-maas-usage-monitoring 이 쓴다 (Limitador 사용량 메트릭은 여기에만 있다)
+# - RHOAI 가 만드는 data-science-prometheus-datasource 와 같은 주소다 (클러스터 내부, 인증 없음)
+apiVersion: perses.dev/v1alpha2
+kind: PersesDatasource
+metadata:
+  name: rhoai-data-science-prometheus
+  namespace: kbl-observability
+spec:
+  config:
+    default: true
+    display:
+      name: RHOAI Data Science Prometheus
+      description: redhat-ods-monitoring Thanos Querier (RHOAI 관측성 스택, 보존 90d)
+    plugin:
+      kind: PrometheusDatasource
+      spec:
+        proxy:
+          kind: HTTPProxy
+          spec:
+            url: http://thanos-querier-data-science-thanos-querier.redhat-ods-monitoring.svc.cluster.local:10902

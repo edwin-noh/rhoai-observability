@@ -1,0 +1,8 @@
+# 커스텀 Perses 대시보드 프로젝트. 콘솔 Observe → Dashboards (Perses) 에서 이 프로젝트를 고른다
+# 보는 권한: 이 namespace 에 persesdashboard-viewer-role (COO 제공 ClusterRole) RoleBinding
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: kbl-observability
+  labels:
+    kblife.co.kr/purpose: observability

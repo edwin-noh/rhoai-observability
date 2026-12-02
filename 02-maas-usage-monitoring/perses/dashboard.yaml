@@ -1,0 +1,884 @@
+# 생성 파일: scripts/dashgen.py (kbl-maas-usage). 직접 고치지 않는다
+apiVersion: "perses.dev/v1alpha2"
+kind: "PersesDashboard"
+metadata:
+  name: "kbl-maas-usage"
+  namespace: "kbl-observability"
+spec:
+  config:
+    display:
+      name: "KBL MaaS 사용량 (사용자·그룹·구독)"
+      description: "MaaS 사용자별·그룹별·구독별 토큰/요청/한도 초과와 모델 단위 성능. 데이터: RHOAI 관측성 스택 Prometheus (Limitador, vLLM, MaaS gateway)"
+    duration: "24h"
+    refreshInterval: "1m"
+    variables:
+      - kind: "ListVariable"
+        spec:
+          name: "subscription"
+          display:
+            name: "구독"
+          allowAllValue: true
+          allowMultiple: true
+          customAllValue: ".*"
+          defaultValue: "$__all"
+          plugin:
+            kind: "PrometheusLabelValuesVariable"
+            spec:
+              datasource:
+                kind: "PrometheusDatasource"
+                name: "rhoai-data-science-prometheus"
+              labelName: "subscription"
+              matchers:
+                - "authorized_hits_total{user!=\"\"}"
+      - kind: "ListVariable"
+        spec:
+          name: "user"
+          display:
+            name: "사용자"
+          allowAllValue: true
+          allowMultiple: true
+          customAllValue: ".*"
+          defaultValue: "$__all"
+          plugin:
+            kind: "PrometheusLabelValuesVariable"
+            spec:
+              datasource:
+                kind: "PrometheusDatasource"
+                name: "rhoai-data-science-prometheus"
+              labelName: "user"
+              matchers:
+                - "authorized_hits_total{subscription=~\"$subscription\"}"
+      - kind: "ListVariable"
+        spec:
+          name: "model"
+          display:
+            name: "모델"
+          allowAllValue: true
+          allowMultiple: true
+          customAllValue: ".*"
+          defaultValue: "$__all"
+          plugin:
+            kind: "PrometheusLabelValuesVariable"
+            spec:
+              datasource:
+                kind: "PrometheusDatasource"
+                name: "rhoai-data-science-prometheus"
+              labelName: "model"
+              matchers:
+                - "authorized_hits_total{subscription=~\"$subscription\"}"
+    panels:
+      sumTokens:
+        kind: "Panel"
+        spec:
+          display:
+            name: "사용 토큰"
+            description: "승인된 요청이 쓴 토큰(입력+출력) 합계. Limitador authorized_hits_total"
+          plugin:
+            kind: "StatChart"
+            spec:
+              calculation: "last-number"
+              format:
+                unit: "decimal"
+                decimalPlaces: 0
+          queries:
+            - kind: "TimeSeriesQuery"
+              spec:
+                plugin:
+                  kind: "PrometheusTimeSeriesQuery"
+                  spec:
+                    datasource:
+                      kind: "PrometheusDatasource"
+                      name: "rhoai-data-science-prometheus"
+                    query: "sum(((increase(authorized_hits_total{user!=\"\",user=~\"$user\",subscription=~\"$subscription\",model=~\"$model\"}[$__range]) and authorized_hits_total{user!=\"\",user=~\"$user\",subscription=~\"$subscription\",model=~\"$model\"} offset $__range) or authorized_hits_total{user!=\"\",user=~\"$user\",subscription=~\"$subscription\",model=~\"$model\"})) or vector(0)"
+      sumCalls:
+        kind: "Panel"
+        spec:
+          display:
+            name: "승인된 요청"
+            description: "authorized_calls_total"
+          plugin:
+            kind: "StatChart"
+            spec:
+              calculation: "last-number"
+              format:
+                unit: "decimal"
+                decimalPlaces: 0
+          queries:
+            - kind: "TimeSeriesQuery"
+              spec:
+                plugin:
+                  kind: "PrometheusTimeSeriesQuery"
+                  spec:
+                    datasource:
+                      kind: "PrometheusDatasource"
+                      name: "rhoai-data-science-prometheus"
+                    query: "sum(((increase(authorized_calls_total{user!=\"\",user=~\"$user\",subscription=~\"$subscription\"}[$__range]) and authorized_calls_total{user!=\"\",user=~\"$user\",subscription=~\"$subscription\"} offset $__range) or authorized_calls_total{user!=\"\",user=~\"$user\",subscription=~\"$subscription\"})) or vector(0)"
+      sumLimited:
+        kind: "Panel"
+        spec:
+          display:
+            name: "한도 초과 거절 (429)"
+            description: "limited_calls_total"
+          plugin:
+            kind: "StatChart"
+            spec:
+              calculation: "last-number"
+              format:
+                unit: "decimal"
+                decimalPlaces: 0
+              thresholds:
+                steps:
+                  - value: 1
+                    color: "#e5484d"
+          queries:
+            - kind: "TimeSeriesQuery"
+              spec:
+                plugin:
+                  kind: "PrometheusTimeSeriesQuery"
+                  spec:
+                    datasource:
+                      kind: "PrometheusDatasource"
+                      name: "rhoai-data-science-prometheus"
+                    query: "sum(((increase(limited_calls_total{user!=\"\",user=~\"$user\",subscription=~\"$subscription\"}[$__range]) and limited_calls_total{user!=\"\",user=~\"$user\",subscription=~\"$subscription\"} offset $__range) or limited_calls_total{user!=\"\",user=~\"$user\",subscription=~\"$subscription\"})) or vector(0)"
+      sumLimitedRatio:
+        kind: "Panel"
+        spec:
+          display:
+            name: "거절률"
+            description: "429 / (승인 + 429)"
+          plugin:
+            kind: "StatChart"
+            spec:
+              calculation: "last-number"
+              format:
+                unit: "percent-decimal"
+                decimalPlaces: 1
+              thresholds:
+                steps:
+                  - value: 0.05
+                    color: "#e5484d"
+          queries:
+            - kind: "TimeSeriesQuery"
+              spec:
+                plugin:
+                  kind: "PrometheusTimeSeriesQuery"
+                  spec:
+                    datasource:
+                      kind: "PrometheusDatasource"
+                      name: "rhoai-data-science-prometheus"
+                    query: "sum(((increase(limited_calls_total{user!=\"\",user=~\"$user\",subscription=~\"$subscription\"}[$__range]) and limited_calls_total{user!=\"\",user=~\"$user\",subscription=~\"$subscription\"} offset $__range) or limited_calls_total{user!=\"\",user=~\"$user\",subscription=~\"$subscription\"})) / (sum(((increase(authorized_calls_total{user!=\"\",user=~\"$user\",subscription=~\"$subscription\"}[$__range]) and authorized_calls_total{user!=\"\",user=~\"$user\",subscription=~\"$subscription\"} offset $__range) or authorized_calls_total{user!=\"\",user=~\"$user\",subscription=~\"$subscription\"})) + sum(((increase(limited_calls_total{user!=\"\",user=~\"$user\",subscription=~\"$subscription\"}[$__range]) and limited_calls_total{user!=\"\",user=~\"$user\",subscription=~\"$subscription\"} offset $__range) or limited_calls_total{user!=\"\",user=~\"$user\",subscription=~\"$subscription\"})))"
+      sumUsers:
+        kind: "Panel"
+        spec:
+          display:
+            name: "활성 사용자"
+            description: "기간 중 토큰을 쓴 사용자 수"
+          plugin:
+            kind: "StatChart"
+            spec:
+              calculation: "last-number"
+              format:
+                unit: "decimal"
+                decimalPlaces: 0
+          queries:
+            - kind: "TimeSeriesQuery"
+              spec:
+                plugin:
+                  kind: "PrometheusTimeSeriesQuery"
+                  spec:
+                    datasource:
+                      kind: "PrometheusDatasource"
+                      name: "rhoai-data-science-prometheus"
+                    query: "count(sum by (user) (((increase(authorized_hits_total{user!=\"\",user=~\"$user\",subscription=~\"$subscription\",model=~\"$model\"}[$__range]) and authorized_hits_total{user!=\"\",user=~\"$user\",subscription=~\"$subscription\",model=~\"$model\"} offset $__range) or authorized_hits_total{user!=\"\",user=~\"$user\",subscription=~\"$subscription\",model=~\"$model\"})) > 0) or vector(0)"
+      sumSubs:
+        kind: "Panel"
+        spec:
+          display:
+            name: "활성 구독"
+            description: "기간 중 토큰을 쓴 구독 수"
+          plugin:
+            kind: "StatChart"
+            spec:
+              calculation: "last-number"
+              format:
+                unit: "decimal"
+                decimalPlaces: 0
+          queries:
+            - kind: "TimeSeriesQuery"
+              spec:
+                plugin:
+                  kind: "PrometheusTimeSeriesQuery"
+                  spec:
+                    datasource:
+                      kind: "PrometheusDatasource"
+                      name: "rhoai-data-science-prometheus"
+                    query: "count(sum by (subscription) (((increase(authorized_hits_total{user!=\"\",user=~\"$user\",subscription=~\"$subscription\",model=~\"$model\"}[$__range]) and authorized_hits_total{user!=\"\",user=~\"$user\",subscription=~\"$subscription\",model=~\"$model\"} offset $__range) or authorized_hits_total{user!=\"\",user=~\"$user\",subscription=~\"$subscription\",model=~\"$model\"})) > 0) or vector(0)"
+      userTable:
+        kind: "Panel"
+        spec:
+          display:
+            name: "사용자별 사용량 (선택 기간)"
+            description: "사용자 × 구독. 요청당 토큰 = 토큰 / 승인된 요청"
+          plugin:
+            kind: "Table"
+            spec:
+              columnSettings:
+                - name: "timestamp"
+                  hide: true
+                - name: "user"
+                  header: "user"
+                  enableSorting: true
+                - name: "subscription"
+                  header: "subscription"
+                  enableSorting: true
+                - name: "value #1"
+                  header: "토큰"
+                  enableSorting: true
+                  format:
+                    unit: "decimal"
+                    decimalPlaces: 2
+                - name: "value #2"
+                  header: "승인 요청"
+                  enableSorting: true
+                  format:
+                    unit: "decimal"
+                    decimalPlaces: 2
+                - name: "value #3"
+                  header: "429 거절"
+                  enableSorting: true
+                  format:
+                    unit: "decimal"
+                    decimalPlaces: 2
+                - name: "value #4"
+                  header: "요청당 토큰"
+                  enableSorting: true
+                  format:
+                    unit: "decimal"
+                    decimalPlaces: 2
+              defaultColumnHidden: true
+          queries:
+            - kind: "TimeSeriesQuery"
+              spec:
+                plugin:
+                  kind: "PrometheusTimeSeriesQuery"
+                  spec:
+                    datasource:
+                      kind: "PrometheusDatasource"
+                      name: "rhoai-data-science-prometheus"
+                    query: "sum by (user, subscription) (((increase(authorized_hits_total{user!=\"\",user=~\"$user\",subscription=~\"$subscription\",model=~\"$model\"}[$__range]) and authorized_hits_total{user!=\"\",user=~\"$user\",subscription=~\"$subscription\",model=~\"$model\"} offset $__range) or authorized_hits_total{user!=\"\",user=~\"$user\",subscription=~\"$subscription\",model=~\"$model\"}))"
+            - kind: "TimeSeriesQuery"
+              spec:
+                plugin:
+                  kind: "PrometheusTimeSeriesQuery"
+                  spec:
+                    datasource:
+                      kind: "PrometheusDatasource"
+                      name: "rhoai-data-science-prometheus"
+                    query: "sum by (user, subscription) (((increase(authorized_calls_total{user!=\"\",user=~\"$user\",subscription=~\"$subscription\"}[$__range]) and authorized_calls_total{user!=\"\",user=~\"$user\",subscription=~\"$subscription\"} offset $__range) or authorized_calls_total{user!=\"\",user=~\"$user\",subscription=~\"$subscription\"}))"
+            - kind: "TimeSeriesQuery"
+              spec:
+                plugin:
+                  kind: "PrometheusTimeSeriesQuery"
+                  spec:
+                    datasource:
+                      kind: "PrometheusDatasource"
+                      name: "rhoai-data-science-prometheus"
+                    query: "sum by (user, subscription) (((increase(limited_calls_total{user!=\"\",user=~\"$user\",subscription=~\"$subscription\"}[$__range]) and limited_calls_total{user!=\"\",user=~\"$user\",subscription=~\"$subscription\"} offset $__range) or limited_calls_total{user!=\"\",user=~\"$user\",subscription=~\"$subscription\"}))"
+            - kind: "TimeSeriesQuery"
+              spec:
+                plugin:
+                  kind: "PrometheusTimeSeriesQuery"
+                  spec:
+                    datasource:
+                      kind: "PrometheusDatasource"
+                      name: "rhoai-data-science-prometheus"
+                    query: "sum by (user, subscription) (((increase(authorized_hits_total{user!=\"\",user=~\"$user\",subscription=~\"$subscription\",model=~\"$model\"}[$__range]) and authorized_hits_total{user!=\"\",user=~\"$user\",subscription=~\"$subscription\",model=~\"$model\"} offset $__range) or authorized_hits_total{user!=\"\",user=~\"$user\",subscription=~\"$subscription\",model=~\"$model\"})) / sum by (user, subscription) (((increase(authorized_calls_total{user!=\"\",user=~\"$user\",subscription=~\"$subscription\"}[$__range]) and authorized_calls_total{user!=\"\",user=~\"$user\",subscription=~\"$subscription\"} offset $__range) or authorized_calls_total{user!=\"\",user=~\"$user\",subscription=~\"$subscription\"}))"
+      userTokens:
+        kind: "Panel"
+        spec:
+          display:
+            name: "사용자별 토큰 (1시간 단위)"
+            description: "각 시점의 직전 1시간 사용량"
+          plugin:
+            kind: "TimeSeriesChart"
+            spec:
+              legend:
+                mode: "list"
+                position: "bottom"
+                values: []
+              visual:
+                areaOpacity: 0.3
+                connectNulls: false
+                display: "line"
+                lineWidth: 1.5
+                stack: "all"
+              yAxis:
+                format:
+                  unit: "decimal"
+                min: 0
+          queries:
+            - kind: "TimeSeriesQuery"
+              spec:
+                plugin:
+                  kind: "PrometheusTimeSeriesQuery"
+                  spec:
+                    datasource:
+                      kind: "PrometheusDatasource"
+                      name: "rhoai-data-science-prometheus"
+                    query: "sum by (user) (((increase(authorized_hits_total{user!=\"\",user=~\"$user\",subscription=~\"$subscription\",model=~\"$model\"}[1h]) and authorized_hits_total{user!=\"\",user=~\"$user\",subscription=~\"$subscription\",model=~\"$model\"} offset 1h) or authorized_hits_total{user!=\"\",user=~\"$user\",subscription=~\"$subscription\",model=~\"$model\"}))"
+                    seriesNameFormat: "{{user}}"
+      userLimited:
+        kind: "Panel"
+        spec:
+          display:
+            name: "사용자별 429 거절 (1시간 단위)"
+            description: "한도에 걸린 사용자"
+          plugin:
+            kind: "TimeSeriesChart"
+            spec:
+              legend:
+                mode: "list"
+                position: "bottom"
+                values: []
+              visual:
+                areaOpacity: 0.3
+                connectNulls: false
+                display: "line"
+                lineWidth: 1.5
+                stack: "all"
+              yAxis:
+                format:
+                  unit: "decimal"
+                min: 0
+          queries:
+            - kind: "TimeSeriesQuery"
+              spec:
+                plugin:
+                  kind: "PrometheusTimeSeriesQuery"
+                  spec:
+                    datasource:
+                      kind: "PrometheusDatasource"
+                      name: "rhoai-data-science-prometheus"
+                    query: "sum by (user) (((increase(limited_calls_total{user!=\"\",user=~\"$user\",subscription=~\"$subscription\"}[1h]) and limited_calls_total{user!=\"\",user=~\"$user\",subscription=~\"$subscription\"} offset 1h) or limited_calls_total{user!=\"\",user=~\"$user\",subscription=~\"$subscription\"}))"
+                    seriesNameFormat: "{{user}}"
+      groupTable:
+        kind: "Panel"
+        spec:
+          display:
+            name: "그룹별 사용량 (선택 기간)"
+            description: "group 라벨은 MaaS Tenant spec.telemetry.metrics.captureGroup: true 일 때만 붙는다"
+          plugin:
+            kind: "Table"
+            spec:
+              columnSettings:
+                - name: "timestamp"
+                  hide: true
+                - name: "group"
+                  header: "group"
+                  enableSorting: true
+                - name: "subscription"
+                  header: "subscription"
+                  enableSorting: true
+                - name: "value #1"
+                  header: "토큰"
+                  enableSorting: true
+                  format:
+                    unit: "decimal"
+                    decimalPlaces: 2
+                - name: "value #2"
+                  header: "승인 요청"
+                  enableSorting: true
+                  format:
+                    unit: "decimal"
+                    decimalPlaces: 2
+                - name: "value #3"
+                  header: "429 거절"
+                  enableSorting: true
+                  format:
+                    unit: "decimal"
+                    decimalPlaces: 2
+              defaultColumnHidden: true
+          queries:
+            - kind: "TimeSeriesQuery"
+              spec:
+                plugin:
+                  kind: "PrometheusTimeSeriesQuery"
+                  spec:
+                    datasource:
+                      kind: "PrometheusDatasource"
+                      name: "rhoai-data-science-prometheus"
+                    query: "sum by (group, subscription) (((increase(authorized_hits_total{user!=\"\",user=~\"$user\",subscription=~\"$subscription\",model=~\"$model\",group!=\"\"}[$__range]) and authorized_hits_total{user!=\"\",user=~\"$user\",subscription=~\"$subscription\",model=~\"$model\",group!=\"\"} offset $__range) or authorized_hits_total{user!=\"\",user=~\"$user\",subscription=~\"$subscription\",model=~\"$model\",group!=\"\"}))"
+            - kind: "TimeSeriesQuery"
+              spec:
+                plugin:
+                  kind: "PrometheusTimeSeriesQuery"
+                  spec:
+                    datasource:
+                      kind: "PrometheusDatasource"
+                      name: "rhoai-data-science-prometheus"
+                    query: "sum by (group, subscription) (((increase(authorized_calls_total{user!=\"\",user=~\"$user\",subscription=~\"$subscription\",group!=\"\"}[$__range]) and authorized_calls_total{user!=\"\",user=~\"$user\",subscription=~\"$subscription\",group!=\"\"} offset $__range) or authorized_calls_total{user!=\"\",user=~\"$user\",subscription=~\"$subscription\",group!=\"\"}))"
+            - kind: "TimeSeriesQuery"
+              spec:
+                plugin:
+                  kind: "PrometheusTimeSeriesQuery"
+                  spec:
+                    datasource:
+                      kind: "PrometheusDatasource"
+                      name: "rhoai-data-science-prometheus"
+                    query: "sum by (group, subscription) (((increase(limited_calls_total{user!=\"\",user=~\"$user\",subscription=~\"$subscription\",group!=\"\"}[$__range]) and limited_calls_total{user!=\"\",user=~\"$user\",subscription=~\"$subscription\",group!=\"\"} offset $__range) or limited_calls_total{user!=\"\",user=~\"$user\",subscription=~\"$subscription\",group!=\"\"}))"
+      groupTokens:
+        kind: "Panel"
+        spec:
+          display:
+            name: "그룹별 토큰 (1시간 단위)"
+            description: "captureGroup 이 꺼져 있으면 비어 있다"
+          plugin:
+            kind: "TimeSeriesChart"
+            spec:
+              legend:
+                mode: "list"
+                position: "bottom"
+                values: []
+              visual:
+                areaOpacity: 0.3
+                connectNulls: false
+                display: "line"
+                lineWidth: 1.5
+                stack: "all"
+              yAxis:
+                format:
+                  unit: "decimal"
+                min: 0
+          queries:
+            - kind: "TimeSeriesQuery"
+              spec:
+                plugin:
+                  kind: "PrometheusTimeSeriesQuery"
+                  spec:
+                    datasource:
+                      kind: "PrometheusDatasource"
+                      name: "rhoai-data-science-prometheus"
+                    query: "sum by (group) (((increase(authorized_hits_total{user!=\"\",user=~\"$user\",subscription=~\"$subscription\",model=~\"$model\",group!=\"\"}[1h]) and authorized_hits_total{user!=\"\",user=~\"$user\",subscription=~\"$subscription\",model=~\"$model\",group!=\"\"} offset 1h) or authorized_hits_total{user!=\"\",user=~\"$user\",subscription=~\"$subscription\",model=~\"$model\",group!=\"\"}))"
+                    seriesNameFormat: "{{group}}"
+      subTokens:
+        kind: "Panel"
+        spec:
+          display:
+            name: "구독별 토큰 (1시간 단위)"
+            description: "MaaSSubscription 단위 showback"
+          plugin:
+            kind: "TimeSeriesChart"
+            spec:
+              legend:
+                mode: "list"
+                position: "bottom"
+                values: []
+              visual:
+                areaOpacity: 0.3
+                connectNulls: false
+                display: "line"
+                lineWidth: 1.5
+                stack: "all"
+              yAxis:
+                format:
+                  unit: "decimal"
+                min: 0
+          queries:
+            - kind: "TimeSeriesQuery"
+              spec:
+                plugin:
+                  kind: "PrometheusTimeSeriesQuery"
+                  spec:
+                    datasource:
+                      kind: "PrometheusDatasource"
+                      name: "rhoai-data-science-prometheus"
+                    query: "sum by (subscription) (((increase(authorized_hits_total{user!=\"\",user=~\"$user\",subscription=~\"$subscription\",model=~\"$model\"}[1h]) and authorized_hits_total{user!=\"\",user=~\"$user\",subscription=~\"$subscription\",model=~\"$model\"} offset 1h) or authorized_hits_total{user!=\"\",user=~\"$user\",subscription=~\"$subscription\",model=~\"$model\"}))"
+                    seriesNameFormat: "{{subscription}}"
+      modelTokens:
+        kind: "Panel"
+        spec:
+          display:
+            name: "모델별 토큰 (1시간 단위)"
+            description: "authorized_hits_total 의 model 라벨"
+          plugin:
+            kind: "TimeSeriesChart"
+            spec:
+              legend:
+                mode: "list"
+                position: "bottom"
+                values: []
+              visual:
+                areaOpacity: 0.3
+                connectNulls: false
+                display: "line"
+                lineWidth: 1.5
+                stack: "all"
+              yAxis:
+                format:
+                  unit: "decimal"
+                min: 0
+          queries:
+            - kind: "TimeSeriesQuery"
+              spec:
+                plugin:
+                  kind: "PrometheusTimeSeriesQuery"
+                  spec:
+                    datasource:
+                      kind: "PrometheusDatasource"
+                      name: "rhoai-data-science-prometheus"
+                    query: "sum by (model) (((increase(authorized_hits_total{user!=\"\",user=~\"$user\",subscription=~\"$subscription\",model=~\"$model\"}[1h]) and authorized_hits_total{user!=\"\",user=~\"$user\",subscription=~\"$subscription\",model=~\"$model\"} offset 1h) or authorized_hits_total{user!=\"\",user=~\"$user\",subscription=~\"$subscription\",model=~\"$model\"}))"
+                    seriesNameFormat: "{{model}}"
+      gwCodes:
+        kind: "Panel"
+        spec:
+          display:
+            name: "게이트웨이 응답 코드 (req/s)"
+            description: "MaaS gateway → 모델. 401 인증 실패, 403 권한 없음, 429 한도 초과"
+          plugin:
+            kind: "TimeSeriesChart"
+            spec:
+              legend:
+                mode: "list"
+                position: "bottom"
+                values: []
+              visual:
+                areaOpacity: 0.3
+                connectNulls: false
+                display: "line"
+                lineWidth: 1.5
+                stack: "all"
+              yAxis:
+                format:
+                  unit: "decimal"
+                min: 0
+          queries:
+            - kind: "TimeSeriesQuery"
+              spec:
+                plugin:
+                  kind: "PrometheusTimeSeriesQuery"
+                  spec:
+                    datasource:
+                      kind: "PrometheusDatasource"
+                      name: "rhoai-data-science-prometheus"
+                    query: "sum by (model, response_code) (label_replace(rate(istio_requests_total{source_workload=~\"maas-default-gateway.*\",destination_service_name=~\".+-inference-pool.*\"}[$__rate_interval]), \"model\", \"$1\", \"destination_service_name\", \"(.+)-inference-pool.*\"))"
+                    seriesNameFormat: "{{model}} {{response_code}}"
+      gwLatency:
+        kind: "Panel"
+        spec:
+          display:
+            name: "게이트웨이 지연 P90"
+            description: "gateway 가 본 요청 전체 시간 (인증·한도 검사 + 모델 응답)"
+          plugin:
+            kind: "TimeSeriesChart"
+            spec:
+              legend:
+                mode: "list"
+                position: "bottom"
+                values: []
+              visual:
+                areaOpacity: 0
+                connectNulls: false
+                display: "line"
+                lineWidth: 1.5
+              yAxis:
+                format:
+                  unit: "milliseconds"
+                min: 0
+          queries:
+            - kind: "TimeSeriesQuery"
+              spec:
+                plugin:
+                  kind: "PrometheusTimeSeriesQuery"
+                  spec:
+                    datasource:
+                      kind: "PrometheusDatasource"
+                      name: "rhoai-data-science-prometheus"
+                    query: "histogram_quantile(0.90, sum by (le, model) (label_replace(rate(istio_request_duration_milliseconds_bucket{source_workload=~\"maas-default-gateway.*\",destination_service_name=~\".+-inference-pool.*\"}[$__rate_interval]), \"model\", \"$1\", \"destination_service_name\", \"(.+)-inference-pool.*\")))"
+                    seriesNameFormat: "{{model}}"
+      ttft:
+        kind: "Panel"
+        spec:
+          display:
+            name: "모델 TTFT P90"
+            description: "vLLM 첫 토큰 응답시간 (MaaS 로 노출된 llm-d 모델)"
+          plugin:
+            kind: "TimeSeriesChart"
+            spec:
+              legend:
+                mode: "list"
+                position: "bottom"
+                values: []
+              visual:
+                areaOpacity: 0
+                connectNulls: false
+                display: "line"
+                lineWidth: 1.5
+              yAxis:
+                format:
+                  unit: "seconds"
+                min: 0
+              thresholds:
+                steps:
+                  - value: 2
+                    color: "#e5484d"
+                    name: "기준"
+          queries:
+            - kind: "TimeSeriesQuery"
+              spec:
+                plugin:
+                  kind: "PrometheusTimeSeriesQuery"
+                  spec:
+                    datasource:
+                      kind: "PrometheusDatasource"
+                      name: "rhoai-data-science-prometheus"
+                    query: "histogram_quantile(0.90, sum by (le, model_name) (rate(vllm:time_to_first_token_seconds_bucket{llm_isvc_name!=\"\",model_name=~\"$model\"}[$__rate_interval])))"
+                    seriesNameFormat: "{{model_name}}"
+      e2e:
+        kind: "Panel"
+        spec:
+          display:
+            name: "모델 E2E 응답시간 P90"
+            description: "vLLM 요청 접수 ~ 마지막 토큰"
+          plugin:
+            kind: "TimeSeriesChart"
+            spec:
+              legend:
+                mode: "list"
+                position: "bottom"
+                values: []
+              visual:
+                areaOpacity: 0
+                connectNulls: false
+                display: "line"
+                lineWidth: 1.5
+              yAxis:
+                format:
+                  unit: "seconds"
+                min: 0
+          queries:
+            - kind: "TimeSeriesQuery"
+              spec:
+                plugin:
+                  kind: "PrometheusTimeSeriesQuery"
+                  spec:
+                    datasource:
+                      kind: "PrometheusDatasource"
+                      name: "rhoai-data-science-prometheus"
+                    query: "histogram_quantile(0.90, sum by (le, model_name) (rate(vllm:e2e_request_latency_seconds_bucket{llm_isvc_name!=\"\",model_name=~\"$model\"}[$__rate_interval])))"
+                    seriesNameFormat: "{{model_name}}"
+      itl:
+        kind: "Panel"
+        spec:
+          display:
+            name: "모델 토큰 간 지연 P90"
+            description: "vLLM inter-token latency"
+          plugin:
+            kind: "TimeSeriesChart"
+            spec:
+              legend:
+                mode: "list"
+                position: "bottom"
+                values: []
+              visual:
+                areaOpacity: 0
+                connectNulls: false
+                display: "line"
+                lineWidth: 1.5
+              yAxis:
+                format:
+                  unit: "seconds"
+                min: 0
+          queries:
+            - kind: "TimeSeriesQuery"
+              spec:
+                plugin:
+                  kind: "PrometheusTimeSeriesQuery"
+                  spec:
+                    datasource:
+                      kind: "PrometheusDatasource"
+                      name: "rhoai-data-science-prometheus"
+                    query: "histogram_quantile(0.90, sum by (le, model_name) (rate(vllm:inter_token_latency_seconds_bucket{llm_isvc_name!=\"\",model_name=~\"$model\"}[$__rate_interval])))"
+                    seriesNameFormat: "{{model_name}}"
+      tokPerReq:
+        kind: "Panel"
+        spec:
+          display:
+            name: "사용자별 요청당 토큰 (선택 기간)"
+            description: "사용자별 성능 대신 쓸 수 있는 부하 지표: 요청이 클수록 지연이 길다"
+          plugin:
+            kind: "TimeSeriesChart"
+            spec:
+              legend:
+                mode: "list"
+                position: "bottom"
+                values: []
+              visual:
+                areaOpacity: 0
+                connectNulls: false
+                display: "line"
+                lineWidth: 1.5
+              yAxis:
+                format:
+                  unit: "decimal"
+                min: 0
+          queries:
+            - kind: "TimeSeriesQuery"
+              spec:
+                plugin:
+                  kind: "PrometheusTimeSeriesQuery"
+                  spec:
+                    datasource:
+                      kind: "PrometheusDatasource"
+                      name: "rhoai-data-science-prometheus"
+                    query: "sum by (user) (((increase(authorized_hits_total{user!=\"\",user=~\"$user\",subscription=~\"$subscription\",model=~\"$model\"}[1h]) and authorized_hits_total{user!=\"\",user=~\"$user\",subscription=~\"$subscription\",model=~\"$model\"} offset 1h) or authorized_hits_total{user!=\"\",user=~\"$user\",subscription=~\"$subscription\",model=~\"$model\"})) / sum by (user) (((increase(authorized_calls_total{user!=\"\",user=~\"$user\",subscription=~\"$subscription\"}[1h]) and authorized_calls_total{user!=\"\",user=~\"$user\",subscription=~\"$subscription\"} offset 1h) or authorized_calls_total{user!=\"\",user=~\"$user\",subscription=~\"$subscription\"}))"
+                    seriesNameFormat: "{{user}}"
+    layouts:
+      - kind: "Grid"
+        spec:
+          display:
+            title: "요약 (선택 기간)"
+            collapse:
+              open: true
+          items:
+            - x: 0
+              y: 0
+              width: 4
+              height: 4
+              content:
+                "$ref": "#/spec/panels/sumTokens"
+            - x: 4
+              y: 0
+              width: 4
+              height: 4
+              content:
+                "$ref": "#/spec/panels/sumCalls"
+            - x: 8
+              y: 0
+              width: 4
+              height: 4
+              content:
+                "$ref": "#/spec/panels/sumLimited"
+            - x: 12
+              y: 0
+              width: 4
+              height: 4
+              content:
+                "$ref": "#/spec/panels/sumLimitedRatio"
+            - x: 16
+              y: 0
+              width: 4
+              height: 4
+              content:
+                "$ref": "#/spec/panels/sumUsers"
+            - x: 20
+              y: 0
+              width: 4
+              height: 4
+              content:
+                "$ref": "#/spec/panels/sumSubs"
+      - kind: "Grid"
+        spec:
+          display:
+            title: "사용자별"
+            collapse:
+              open: true
+          items:
+            - x: 0
+              y: 0
+              width: 24
+              height: 9
+              content:
+                "$ref": "#/spec/panels/userTable"
+            - x: 0
+              y: 9
+              width: 12
+              height: 8
+              content:
+                "$ref": "#/spec/panels/userTokens"
+            - x: 12
+              y: 9
+              width: 12
+              height: 8
+              content:
+                "$ref": "#/spec/panels/userLimited"
+      - kind: "Grid"
+        spec:
+          display:
+            title: "그룹별 (Tenant captureGroup: true 필요)"
+            collapse:
+              open: true
+          items:
+            - x: 0
+              y: 0
+              width: 12
+              height: 9
+              content:
+                "$ref": "#/spec/panels/groupTable"
+            - x: 12
+              y: 0
+              width: 12
+              height: 8
+              content:
+                "$ref": "#/spec/panels/groupTokens"
+      - kind: "Grid"
+        spec:
+          display:
+            title: "구독·모델별"
+            collapse:
+              open: true
+          items:
+            - x: 0
+              y: 0
+              width: 12
+              height: 8
+              content:
+                "$ref": "#/spec/panels/subTokens"
+            - x: 12
+              y: 0
+              width: 12
+              height: 8
+              content:
+                "$ref": "#/spec/panels/modelTokens"
+      - kind: "Grid"
+        spec:
+          display:
+            title: "성능 (모델 단위 — 사용자별 지연은 제공되지 않음)"
+            collapse:
+              open: true
+          items:
+            - x: 0
+              y: 0
+              width: 8
+              height: 8
+              content:
+                "$ref": "#/spec/panels/gwCodes"
+            - x: 8
+              y: 0
+              width: 8
+              height: 8
+              content:
+                "$ref": "#/spec/panels/gwLatency"
+            - x: 16
+              y: 0
+              width: 8
+              height: 8
+              content:
+                "$ref": "#/spec/panels/ttft"
+            - x: 0
+              y: 8
+              width: 8
+              height: 8
+              content:
+                "$ref": "#/spec/panels/e2e"
+            - x: 8
+              y: 8
+              width: 8
+              height: 8
+              content:
+                "$ref": "#/spec/panels/itl"
+            - x: 16
+              y: 8
+              width: 8
+              height: 8
+              content:
+                "$ref": "#/spec/panels/tokPerReq"

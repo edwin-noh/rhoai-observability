@@ -1,0 +1,15 @@
+# GPU Operator 자동 업그레이드 방지 + dcgm-exporter 4.8.x 고정 (샘플, docs/03-kbl-dashboards/04-dgx-b300-dcgm.md)
+# - GPU Operator v26.7.3 부터 dcgm-exporter 4.9 (메트릭 이름 변경) → RHOAI 기본 대시보드 GPU 패널이 빈다
+# - 고정 버전이 대상 GPU(B300 등)를 지원하는지 NVIDIA 문서로 확인한다
+# 1) Subscription: installPlanApproval 만 바꾼다 (name/namespace 는 클러스터 값 확인)
+#    oc patch subscription gpu-operator-certified -n nvidia-gpu-operator --type=merge -p '{"spec":{"installPlanApproval":"Manual"}}'
+# 2) ClusterPolicy: dcgmExporter 이미지 고정 (merge)
+#    oc patch clusterpolicy gpu-cluster-policy --type=merge --patch-file=50-gpu-operator-dcgm-pin.yaml
+spec:
+  dcgmExporter:
+    enabled: true
+    repository: nvcr.io/nvidia/k8s          # 폐쇄망이면 미러 레지스트리 주소
+    image: dcgm-exporter
+    version: 4.6.1-4.8.4-distroless
+    serviceMonitor:
+      enabled: true

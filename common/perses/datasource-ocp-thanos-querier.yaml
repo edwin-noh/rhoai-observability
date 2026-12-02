@@ -1,0 +1,32 @@
+# OpenShift Thanos Querier = 플랫폼 Prometheus(cAdvisor, kube-state-metrics) + User Workload Monitoring(vLLM, DCGM)
+# - 01-model-serving-monitoring 이 쓴다
+# - kubernetesAuth: 대시보드를 보는 사용자의 OpenShift 토큰으로 조회한다
+#   (9091 은 cluster-monitoring-view 권한이 필요. 권한 없는 사용자는 패널이 비거나 403)
+apiVersion: perses.dev/v1alpha2
+kind: PersesDatasource
+metadata:
+  name: ocp-thanos-querier
+  namespace: kbl-observability
+spec:
+  client:
+    kubernetesAuth:
+      enable: true
+    tls:
+      enable: true
+      caCert:
+        type: configmap
+        name: openshift-service-ca
+        namespace: kbl-observability
+        certPath: service-ca.crt
+  config:
+    default: false
+    display:
+      name: OpenShift Thanos Querier
+      description: 플랫폼 Prometheus + User Workload Monitoring (UWM 보존 기간을 따른다)
+    plugin:
+      kind: PrometheusDatasource
+      spec:
+        proxy:
+          kind: HTTPProxy
+          spec:
+            url: https://thanos-querier.openshift-monitoring.svc:9091
